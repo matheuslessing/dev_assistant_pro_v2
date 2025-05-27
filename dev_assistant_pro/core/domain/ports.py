@@ -6,6 +6,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Protocol, Union
 from .models import (
     ApplicationConfig,
     ChatSession,
+    CommandOutputEvent,
     FileContextItem,  # Renomeado de FileContextItemDTO para consistência
 )
 
@@ -26,12 +27,6 @@ class LLMResponse(Protocol):  # Exemplo de DTO para ILLMService
     is_error: bool
     error_message: Optional[str]
     # Adicionar outros campos da resposta do LLM, como token usage, etc.
-
-
-class CommandOutputEvent(Protocol):  # Exemplo de DTO para ICommandExecutor
-    type: str  # 'stdout', 'stderr', 'exit_code', 'info', 'error'
-    data: Any
-    command_str: Optional[str] = None  # O comando que gerou este evento
 
 
 class AgentInput(Protocol):  # Exemplo de DTO para IAgentService
@@ -115,15 +110,9 @@ class IFileContextBuilder(Protocol):
 class ICommandExecutor(Protocol):
     async def execute_command(
         self,
-        # command_parts: List[str], working_directory: Optional[Path] = None
-    ) -> AsyncIterator[CommandOutputEvent]:  # Usando DTO
-        """
-        Executa um comando de sistema de forma assíncrona e faz stream da saída.
-        Retorna um iterador assíncrono de CommandOutputEvent.
-        """
-        # O yield dentro de um método async o torna um gerador assíncrono
-        # Este é apenas um stub de interface, a implementação terá o yield.
-        # Para satisfazer o linter de protocolo, podemos fazer:
+        command_parts: List[str],  # noqa: ARG002
+        working_directory: Optional[Path] = None,  # noqa: ARG002
+    ) -> AsyncIterator[CommandOutputEvent]:  # AGORA USA O DTO CommandOutputEvent
         if False:  # pragma: no cover
             yield  # type: ignore
         ...

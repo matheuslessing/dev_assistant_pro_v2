@@ -187,3 +187,19 @@ class ConsoleMessage(BaseModel):
     text: str
     tag: str = "stdout"  # stdout, stderr, info, etc.
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class CommandOutputEvent(BaseModel):  # MUDAR DE Protocol PARA BaseModel
+    """Evento de saída de um comando executado."""
+
+    type: str  # Ex: 'stdout', 'stderr', 'exit_code', 'info', 'error'
+    data: Any  # Conteúdo da linha de stdout/stderr, ou o código de saída para 'exit_code'
+    command_str: Optional[str] = None  # O comando que gerou este evento
+
+    @field_validator("type")
+    @classmethod
+    def type_must_be_valid(cls, value: str) -> str:
+        allowed_types = {"stdout", "stderr", "exit_code", "info", "error"}
+        if value not in allowed_types:
+            raise ValueError(f"Invalid CommandOutputEvent type: {value}. Allowed: {allowed_types}")
+        return value
