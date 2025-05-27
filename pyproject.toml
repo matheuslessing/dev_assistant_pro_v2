@@ -14,7 +14,13 @@ dependencies = [
     "blinker (>=1.9.0,<2.0.0)",
     "langchain (>=0.3.25,<0.4.0)",
     "langchain-core (>=0.3.62,<0.4.0)",
-    "langgraph (>=0.4.7,<0.5.0)"
+    "langgraph (>=0.4.7,<0.5.0)",
+    "pydantic[email] (>=2.11.5,<3.0.0)",
+    "python-dotenv (>=1.1.0,<2.0.0)",
+    "sqlalchemy (>=2.0.41,<3.0.0)",
+    "alembic (>=1.16.1,<2.0.0)",
+    "langchain-openai (>=0.3.18,<0.4.0)",
+    "langchain-google-genai (>=2.1.4,<3.0.0)"
 ]
 
 
@@ -26,4 +32,7 @@ build-backend = "poetry.core.masonry.api"
 ruff = "^0.11.11"
 mypy = "^1.15.0"
 pre-commit = "^4.2.0"
-
+pytest = "^8.3.5"
+pytest-cov = "^6.1.1"
+pytest-mock = "^3.14.1"
+pytest-qt = "^4.4.0"

@@ -1,1 +1,1 @@
-"# Dev Assistant Pro v2" 
+"# Dev Assistant Pro v2"
