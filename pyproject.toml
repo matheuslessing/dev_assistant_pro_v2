@@ -1,0 +1,29 @@
+[project]
+name = "dev-assistant-pro"
+version = "0.1.0"
+description = "A refactored version of Dev Assistant Pro with Qt and Clean Architecture."
+authors = [
+    {name = "matheuslessing"}
+]
+license = {text = "MIT"}
+readme = "README.md"
+requires-python = "^3.13"
+dependencies = [
+    "pyqt6 (>=6.9.0,<7.0.0)",
+    "dependency-injector (>=4.46.0,<5.0.0)",
+    "blinker (>=1.9.0,<2.0.0)",
+    "langchain (>=0.3.25,<0.4.0)",
+    "langchain-core (>=0.3.62,<0.4.0)",
+    "langgraph (>=0.4.7,<0.5.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.11.11"
+mypy = "^1.15.0"
+pre-commit = "^4.2.0"
+
