@@ -16,6 +16,9 @@ from dev_assistant_pro.core.domain.ports import (
     ILLMService,
 )
 
+from ..infrastructure.persistence.sqlalchemy_application_config_repository import SQLAlchemyApplicationConfigRepository
+from ..infrastructure.persistence.sqlalchemy_chat_session_repository import SQLAlchemyChatSessionRepository
+
 # Importar AppState
 from .app_state import AppState
 
@@ -80,16 +83,12 @@ class InfrastructureContainer(containers.DeclarativeContainer):
 
     db_session_factory = providers.Dependency[sessionmaker]  # Vem do DatabaseContainer
 
-    # --- Repositórios ---
-    # Exemplo (a classe SQLAlchemyApplicationConfigRepository será criada na Fase 1)
-    # application_config_repository_impl = providers.Factory(
-    #     SQLAlchemyApplicationConfigRepository,
-    #     session_factory=db_session_factory
-    # )
-    # chat_session_repository_impl = providers.Factory(
-    #     SQLAlchemyChatSessionRepository,
-    #     session_factory=db_session_factory
-    # )
+    application_config_repository_impl = providers.Factory(  # Usar Factory
+        SQLAlchemyApplicationConfigRepository, session_factory=db_session_factory
+    )
+    chat_session_repository_impl = providers.Factory(  # Usar Factory
+        SQLAlchemyChatSessionRepository, session_factory=db_session_factory
+    )
 
     # --- Serviços Externos / LLM ---
     # Exemplo (a classe LangChainLLMService será criada na Fase 1)
@@ -111,8 +110,6 @@ class InfrastructureContainer(containers.DeclarativeContainer):
     # Por enquanto, vamos deixar placeholders para as implementações
     # que serão preenchidos nas próximas fases.
     # Usar providers.Provider() como placeholder genérico para uma dependência que será definida.
-    application_config_repository_impl: providers.Provider[Any] = providers.Provider()
-    chat_session_repository_impl: providers.Provider[Any] = providers.Provider()
     llm_service_impl: providers.Provider[Any] = providers.Provider()
     file_context_builder_impl: providers.Provider[Any] = providers.Provider()
     command_executor_impl: providers.Provider[Any] = providers.Provider()
