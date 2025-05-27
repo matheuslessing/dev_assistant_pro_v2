@@ -3,7 +3,7 @@ import logging
 from typing import Any
 
 from dependency_injector import containers, providers
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import sessionmaker
 
 # Importar Interfaces (Ports) do Domínio
@@ -216,12 +216,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
 
 # --- Função para inicializar o schema do banco de dados ---
 # (Pode ir para um módulo de database utils)
-def initialize_database_schema(
-    # engine
-):
-    # Importar Base dos modelos SQLAlchemy (será criado na Fase 1)
-    # from dev_assistant_pro.infrastructure.persistence.sqlalchemy_models import Base
-    # logger.info("Containers: Chamando Base.metadata.create_all para criar tabelas...")
-    # Base.metadata.create_all(bind=engine)
-    logger.warning("initialize_database_schema: Modelos SQLAlchemy ainda não definidos. Criação de tabelas adiada.")
-    pass
+def initialize_database_schema(engine: Engine):  # Adicionar type hint para engine
+    from dev_assistant_pro.infrastructure.persistence.sqlalchemy_models import Base
+
+    logger.info("Containers: Chamando Base.metadata.create_all para criar tabelas...")
+    Base.metadata.create_all(bind=engine)
+    logger.info("Containers: Tabelas do banco de dados criadas/verificadas.")

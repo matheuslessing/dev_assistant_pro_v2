@@ -199,7 +199,6 @@ class AppState(BaseModel):
         self.application_config = config
 
     def get_llm_provider_config(self, provider_name: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        """Retorna os parâmetros para o provedor LLM ativo ou especificado."""
         if not self._application_config:
             logger.warning("AppState: application_config não carregado ao tentar obter config de provedor LLM.")
             return None
@@ -211,29 +210,36 @@ class AppState(BaseModel):
             logger.warning(f"AppState: Configuração para o provedor LLM '{target_provider}' não encontrada.")
             return None
 
-        # Montar um dicionário simples de parâmetros para compatibilidade com o uso anterior
-        # ou para passar para bibliotecas que esperam um dict.
-        params_dict = {}
+        params_dict: Dict[str, Any] = {}  # Começar com um dict vazio para evitar modificar o original
         if provider_config_model.api_key:
+            # Usar get_secret_value() para SecretStr
             params_dict["api_key"] = provider_config_model.api_key.get_secret_value()
         if provider_config_model.model_name:
             params_dict["model_name"] = provider_config_model.model_name
 
-        # Adicionar additional_params
         params_dict.update(provider_config_model.additional_params)
 
-        # Mapear nomes de campos específicos se necessário (ex: para Azure)
-        # Isso pode ser feito aqui ou no llm_model_factory
+        # Renomear 'api_key' para o nome específico do provedor se existir
+        if "api_key" in params_dict:
+            api_key_value = params_dict.pop("api_key")  # Remove 'api_key' e pega seu valor
+            if target_provider == "OpenAI":
+                params_dict["OpenAI API Key"] = api_key_value
+            elif target_provider == "Google Gemini":
+                params_dict["Gemini API Key"] = api_key_value
+            # Para Azure, a chave já é específica (ex: "Azure API Key") ou vem de additional_params
+            # Se você padronizou para "api_key" no LLMProviderConfig para Azure também, adicione aqui:
+            # elif target_provider == "Azure OpenAI":
+            #     params_dict["Azure API Key"] = api_key_value
+
+        # Mapear outros nomes de campos específicos se necessário (ex: para Azure)
         if target_provider == "Azure OpenAI":
-            if "azure_endpoint" in provider_config_model.additional_params:
-                params_dict["Azure Endpoint"] = provider_config_model.additional_params["azure_endpoint"]
-            if "azure_deployment_name" in provider_config_model.additional_params:
-                params_dict["Deployment Name"] = provider_config_model.additional_params["azure_deployment_name"]
-            # ... outros campos específicos do Azure
-        elif target_provider == "OpenAI":
-            params_dict["OpenAI API Key"] = params_dict.pop("api_key", None)  # Renomear para o nome esperado
-        elif target_provider == "Google Gemini":
-            params_dict["Gemini API Key"] = params_dict.pop("api_key", None)
+            # Estes já devem estar em additional_params com os nomes corretos
+            # ou você pode mapeá-los aqui se os nomes em additional_params forem genéricos.
+            # Exemplo: se additional_params tivesse "endpoint" e você quisesse "Azure Endpoint"
+            if "azure_endpoint" in params_dict:  # Supondo que 'azure_endpoint' é a chave em additional_params
+                params_dict["Azure Endpoint"] = params_dict.pop("azure_endpoint")
+            if "azure_deployment_name" in params_dict:  # Supondo que 'azure_deployment_name' é a chave
+                params_dict["Deployment Name"] = params_dict.pop("azure_deployment_name")
 
         return params_dict
 
