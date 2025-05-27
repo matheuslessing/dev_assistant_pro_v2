@@ -2,11 +2,17 @@
 line-length = 120
 indent-width = 4
 
-# Habilitar o conjunto de regras Pyflakes (F) e pycodestyle (E, W).
-select = ["E", "W", "F", "I", "UP", "B", "C4", "SIM", "ARG"] # I=isort, UP=pyupgrade, B=flake8-bugbear, C4=flake8-comprehensions, SIM=flake8-simplify, ARG=flake8-unused-arguments
-ignore = ["E501"] # Ignorar erro de linha muito longa, pois o formatador cuidará disso
+# Mova select e ignore para dentro da seção [lint]
+# Se a seção [lint] não existir, crie-a.
+[lint]
+select = ["E", "W", "F", "I", "UP", "B", "C4", "SIM", "ARG"]
+ignore = ["E501"]
+# Adicionar outras configurações de lint aqui se necessário
+# Exemplo:
+# [lint.flake8-annotations]
+# suppress-none-returning = true
 
-# Excluir os diretórios de ambiente virtual padrão.
+
 exclude = [
     ".bzr",
     ".direnv",
@@ -28,13 +34,8 @@ exclude = [
     "dist",
     "node_modules",
     "venv",
-    "*/migrations/*" # Excluir arquivos de migração gerados
+    "*/migrations/*"
 ]
-
-[lint]
-# Adicionar regras específicas de lint se necessário
-# Exemplo: [lint.flake8-annotations]
-# suppress-none-returning = true
 
 [format]
 quote-style = "double"
