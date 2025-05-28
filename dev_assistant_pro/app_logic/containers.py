@@ -1,6 +1,5 @@
 # dev_assistant_pro/app_logic/containers.py
 import logging
-from typing import Any, Dict
 
 from dependency_injector import containers, providers
 from sqlalchemy import Engine, create_engine
@@ -54,7 +53,6 @@ class DatabaseContainer(containers.DeclarativeContainer):
 class InfrastructureContainer(containers.DeclarativeContainer):
     db_session_factory_inj = providers.Dependency(instance_of=sessionmaker)
     app_state_inj = providers.Dependency(instance_of=AppState)
-    allowed_commands_map_inj = providers.Dependency(instance_of=dict)  # Espera um dict
 
     application_config_repository_impl = providers.Factory(
         SQLAlchemyApplicationConfigRepository, session_factory=db_session_factory_inj
@@ -78,7 +76,7 @@ class InfrastructureContainer(containers.DeclarativeContainer):
         llm_service_for_tool=llm_service_impl,
         file_context_builder=file_context_builder_impl,
         command_executor=command_executor_impl,
-        allowed_commands_map=allowed_commands_map_inj,  # Recebe o dict processado
+        allowed_commands_map={},  # Recebe o dict processado
     )
 
 
@@ -121,13 +119,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
     db_container = providers.Container(DatabaseContainer, config=config_container)
     app_state_singleton = providers.Singleton(AppState)
 
-    allowed_commands_map_provider = providers.Dependency[Dict[str, Any]]
-
     infra_container = providers.Container(
         InfrastructureContainer,
         db_session_factory_inj=db_container.session_factory,
         app_state_inj=app_state_singleton,
-        allowed_commands_map_inj=allowed_commands_map_provider,  # Passa o provider
     )
     core_container = providers.Container(
         CoreContainer,
