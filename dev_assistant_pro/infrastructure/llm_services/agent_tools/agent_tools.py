@@ -4,7 +4,7 @@ import logging
 from typing import Any, Dict, List, Optional, Type
 
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel, Field  # Usar pydantic v1 para LangChain tools
+from pydantic.v1 import BaseModel, Field  # Usar pydantic v1 para LangChain tools
 
 from dev_assistant_pro.core.domain.ports import ICommandExecutor
 

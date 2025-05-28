@@ -4,7 +4,7 @@ from datetime import datetime, timezone  # Usar timezone.utc
 from pathlib import Path  # Para caminhos de arquivo/diretório
 from typing import Any, Dict, List, Optional, Union  # 'Any' pode ser usado com cautela para campos muito genéricos
 
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic.v1 import BaseModel, Field, SecretStr, validator
 
 # --- Modelos de Configuração ---
 
@@ -26,7 +26,8 @@ class LLMProviderConfig(BaseModel):
     # azure_api_version: Optional[str] = None
 
     class Config:
-        validate_assignment = True  # Revalida ao atribuir a campos após a criação
+        validate_assignment = True
+        arbitrary_types_allowed = True  # Revalida ao atribuir a campos após a criação
 
 
 class ApplicationConfig(BaseModel):
@@ -44,6 +45,7 @@ class ApplicationConfig(BaseModel):
 
     class Config:
         validate_assignment = True
+        arbitrary_types_allowed = True
 
 
 # --- Modelos de Sessão e Chat ---
@@ -57,7 +59,7 @@ class ChatMessage(BaseModel):
     is_error: bool = False
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-    @field_validator("sender")
+    @validator("sender")
     @classmethod
     def sender_must_not_be_empty(cls, value: str) -> str:
         if not value.strip():
@@ -75,14 +77,14 @@ class ImplementationStep(BaseModel):
     agent_notes: Optional[str] = None
     sub_steps: List["ImplementationStep"] = Field(default_factory=list)
 
-    @field_validator("title")
+    @validator("title")
     @classmethod
     def title_must_not_be_empty(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("Step title must not be empty")
         return value
 
-    @field_validator("status")
+    @validator("status")
     @classmethod
     def status_must_be_valid(cls, value: str) -> str:
         allowed_statuses = {"pendente", "em progresso", "concluído", "bloqueado"}  # Corrigido para "concluído"
@@ -105,7 +107,7 @@ class DevelopmentPlan(BaseModel):
     project_specification: str
     implementation_steps: List[ImplementationStep] = Field(default_factory=list)
 
-    @field_validator("project_specification")
+    @validator("project_specification")
     @classmethod
     def specification_must_not_be_empty(cls, value: str) -> str:
         if not value.strip():
@@ -126,7 +128,7 @@ class ChatSession(BaseModel):
     messages: List[ChatMessage] = Field(default_factory=list)
     development_plan: Optional[DevelopmentPlan] = None
 
-    @field_validator("name")
+    @validator("name")
     @classmethod
     def name_must_not_be_empty(cls, value: str) -> str:
         if not value.strip():
@@ -140,7 +142,8 @@ class ChatSession(BaseModel):
     # Por simplicidade, vamos assumir que o serviço de repositório atualiza last_accessed_at.
 
     class Config:
-        validate_assignment = True  # Revalida ao atribuir a campos após a criação
+        validate_assignment = True
+        arbitrary_types_allowed = True
 
 
 # --- Modelos para Agente e Ferramentas (Exemplos, podem ser expandidos) ---
@@ -196,7 +199,7 @@ class CommandOutputEvent(BaseModel):  # MUDAR DE Protocol PARA BaseModel
     data: Any  # Conteúdo da linha de stdout/stderr, ou o código de saída para 'exit_code'
     command_str: Optional[str] = None  # O comando que gerou este evento
 
-    @field_validator("type")
+    @validator("type")
     @classmethod
     def type_must_be_valid(cls, value: str) -> str:
         allowed_types = {"stdout", "stderr", "exit_code", "info", "error"}

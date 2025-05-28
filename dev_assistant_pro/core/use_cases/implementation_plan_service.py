@@ -270,7 +270,7 @@ class ImplementationPlanService:
             intent="refine_implementation_step",
             intent_details={
                 "project_specification": project_specification,
-                "current_step_details": current_step_dto_for_agent.model_dump(),  # Passar como dict
+                "current_step_details": current_step_dto_for_agent.dict(),  # Passar como dict
             },
         )
 

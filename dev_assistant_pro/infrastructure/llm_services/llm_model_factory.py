@@ -5,7 +5,7 @@ from typing import Optional  # Adicionado Any
 from langchain_core.language_models.chat_models import BaseChatModel  # Para tipo de retorno
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import AzureChatOpenAI, ChatOpenAI  # Adicionado AzureChatOpenAI
-from pydantic import SecretStr  # Importar SecretStr
+from pydantic.v1 import SecretStr  # Importar SecretStr
 
 # Importar o DTO de configuração do provedor LLM
 from dev_assistant_pro.core.domain.models import LLMProviderConfig

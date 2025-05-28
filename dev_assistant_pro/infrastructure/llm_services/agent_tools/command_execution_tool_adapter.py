@@ -5,10 +5,9 @@ from pathlib import Path  # Para o working_directory opcional
 from typing import Any, Dict, List, Optional, Type
 
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel, Field  # Usar pydantic v1 para LangChain tools
+from pydantic.v1 import BaseModel, Field  # Usar pydantic v1 para LangChain tools
 
 # Importar a interface do Port e o DTO do Domínio
-from dev_assistant_pro.core.domain.ports import ICommandExecutor
 
 logger = logging.getLogger("DevAssistantApp.Infrastructure.Tool")
 
@@ -38,8 +37,12 @@ class CommandExecutionToolAdapter(BaseTool):
     )
     args_schema: Type[BaseModel] = CommandInputSchema
 
-    command_executor: ICommandExecutor  # Interface injetada
-    allowed_commands_map: Dict[str, Dict[str, Any]]  # Mapa de comandos permitidos injetado
+    command_executor: Any  # Interface injetada
+    allowed_commands_map: Dict[str, Dict[str, Any]]
+
+    class Config:
+        arbitrary_types_allowed = True
+        validate_assignment = False
 
     def _run(self, command_key: str, parameter: Optional[str] = None, working_directory: Optional[str] = None) -> str:
         logger.info(

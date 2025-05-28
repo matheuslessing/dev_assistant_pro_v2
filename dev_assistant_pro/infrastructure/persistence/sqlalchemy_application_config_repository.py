@@ -1,7 +1,7 @@
 # dev_assistant_pro/infrastructure/persistence/sqlalchemy_application_config_repository.py
 import json
 import logging
-from typing import Any, Callable, Dict, Optional  # Adicionado Dict, Any
+from typing import Callable, Dict, Optional  # Adicionado Dict, Any
 
 from sqlalchemy.orm import Session as SQLAlchemySession
 
@@ -21,50 +21,37 @@ class SQLAlchemyApplicationConfigRepository(IApplicationConfigRepository):
         logger.debug("SQLAlchemyApplicationConfigRepository inicializado.")
 
     def _get_or_create_config_orm(self, db_session: SQLAlchemySession) -> ApplicationConfigurationORM:
-        """Helper para obter ou criar a linha de configuração no ORM."""
-
-        # Tenta buscar a configuração existente.
-        # session.get() retorna Optional[ApplicationConfigurationORM]
         config_orm_optional: Optional[ApplicationConfigurationORM] = db_session.get(
             ApplicationConfigurationORM, CONFIG_ROW_ID
         )
-
         if config_orm_optional is not None:
-            # Se encontrado, sabemos que é do tipo ApplicationConfigurationORM
             return config_orm_optional
         else:
-            # Se não encontrado, criamos uma nova instância.
-            logger.info(f"Nenhuma configuração de aplicação (ID: {CONFIG_ROW_ID}) encontrada. Criando com defaults.")
-            default_dto = ApplicationConfig()  # Pega os defaults do DTO Pydantic
+            logger.info(f"Nenhuma config (ID: {CONFIG_ROW_ID}) encontrada. Criando com defaults.")
+            default_dto = ApplicationConfig()
 
-            # Serializar llm_provider_configs para JSON
-            # Garantir que cada LLMProviderConfig seja convertido para dict antes de json.dumps
-            serializable_llm_configs: Dict[str, Dict[str, Any]] = {
-                name: provider_conf.model_dump(exclude_none=True)
+            serializable_llm_configs = {
+                name: provider_conf.dict(exclude_none=True)  # MUDANÇA AQUI
                 for name, provider_conf in default_dto.llm_provider_configs.items()
             }
             llm_configs_json_str = json.dumps(serializable_llm_configs)
 
-            # A nova instância é garantidamente do tipo ApplicationConfigurationORM
             new_config_orm = ApplicationConfigurationORM(
                 id=CONFIG_ROW_ID,
                 active_llm_provider_name=default_dto.active_llm_provider_name,
-                llm_provider_configs_json=llm_configs_json_str,
+                llm_provider_configs_json=llm_configs_json_str,  # Já é JSON string
                 last_active_session_id=default_dto.last_active_session_id,
             )
             db_session.add(new_config_orm)
-            # O commit será feito pelo método público (load/save) que chama este helper.
-            return new_config_orm  # Retorna o tipo correto e não None
+            return new_config_orm
 
     def load(self) -> ApplicationConfig:
+        # ... (lógica de load como antes, a desserialização de JSON para DTO Pydantic V1 é com LLMProviderConfig(**provider_data_dict)) ...
+        # ... (a lógica de load para llm_configs_dto já estava correta com **provider_data_dict) ...
         logger.debug("Carregando ApplicationConfig do banco de dados.")
         with self._session_factory() as session:
             try:
-                # _get_or_create_config_orm agora retorna ApplicationConfigurationORM (não Optional)
                 config_orm: ApplicationConfigurationORM = self._get_or_create_config_orm(session)
-
-                # Se _get_or_create_config_orm adicionou um novo objeto à sessão,
-                # precisamos comitar para que ele seja persistido e o refresh funcione.
                 if config_orm in session.new or session.is_modified(config_orm):
                     session.commit()
                     session.refresh(config_orm)
@@ -72,11 +59,12 @@ class SQLAlchemyApplicationConfigRepository(IApplicationConfigRepository):
                 llm_configs_dto: Dict[str, LLMProviderConfig] = {}
                 if config_orm.llm_provider_configs_json:
                     try:
-                        # O JSON armazenado deve ser um dict de dicts
                         loaded_configs_dict_of_dicts = json.loads(config_orm.llm_provider_configs_json)
                         for provider_name, provider_data_dict in loaded_configs_dict_of_dicts.items():
                             if isinstance(provider_data_dict, dict):
-                                llm_configs_dto[provider_name] = LLMProviderConfig(**provider_data_dict)
+                                llm_configs_dto[provider_name] = LLMProviderConfig(
+                                    **provider_data_dict
+                                )  # Correto para V1
                             else:
                                 logger.warning(
                                     f"Formato inesperado para config do provedor '{provider_name}' no JSON: {type(provider_data_dict)}"
@@ -87,8 +75,6 @@ class SQLAlchemyApplicationConfigRepository(IApplicationConfigRepository):
                         )
                         return ApplicationConfig()
 
-                # Usar os defaults do DTO ApplicationConfig se algum campo ORM for None inesperadamente
-                # (embora os campos ORM tenham tipos que não deveriam ser None, exceto last_active_session_id)
                 active_llm_provider = (
                     config_orm.active_llm_provider_name
                     if config_orm.active_llm_provider_name is not None
@@ -103,11 +89,7 @@ class SQLAlchemyApplicationConfigRepository(IApplicationConfigRepository):
                 app_config_dto = ApplicationConfig(
                     active_llm_provider_name=active_llm_provider,
                     llm_provider_configs=llm_configs_dto or ApplicationConfig().llm_provider_configs,
-                    # Garante que não seja None
                     last_active_session_id=last_session_id,
-                )
-                logger.info(
-                    f"ApplicationConfig carregado: Provider='{app_config_dto.active_llm_provider_name}', LastSessionID='{app_config_dto.last_active_session_id}'"
                 )
                 return app_config_dto
             except Exception as e:
@@ -121,12 +103,11 @@ class SQLAlchemyApplicationConfigRepository(IApplicationConfigRepository):
         )
         with self._session_factory() as session:
             try:
-                config_orm = self._get_or_create_config_orm(session)  # Retorna ApplicationConfigurationORM
-
+                config_orm = self._get_or_create_config_orm(session)
                 config_orm.active_llm_provider_name = config_dto.active_llm_provider_name
 
                 serializable_llm_configs = {
-                    name: provider_conf.model_dump(exclude_none=True)
+                    name: provider_conf.dict(exclude_none=True)  # MUDANÇA AQUI
                     for name, provider_conf in config_dto.llm_provider_configs.items()
                 }
                 config_orm.llm_provider_configs_json = json.dumps(serializable_llm_configs)

@@ -1,6 +1,6 @@
 # Exemplo de teste em tests/core/domain/test_models.py
 import pytest
-from pydantic import ValidationError
+from pydantic.v1 import ValidationError
 
 from dev_assistant_pro.core.domain.models import ChatMessage, DevelopmentPlan, ImplementationStep
 

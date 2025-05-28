@@ -1,6 +1,6 @@
 # dev_assistant_pro/core/domain/ports.py
 from pathlib import Path
-from typing import AsyncIterator, List, Optional, Protocol
+from typing import AsyncIterator, List, Optional, Protocol, runtime_checkable
 
 # Importar os DTOs/Models definidos no Passo 0.2
 from .models import (
@@ -15,6 +15,7 @@ from .models import (
 )
 
 
+@runtime_checkable
 class IApplicationConfigRepository(Protocol):
     def load(self) -> ApplicationConfig:
         """Carrega a configuração da aplicação."""
@@ -25,6 +26,7 @@ class IApplicationConfigRepository(Protocol):
         ...
 
 
+@runtime_checkable
 class IChatSessionRepository(Protocol):
     def get_by_id(self, session_id: int) -> Optional[ChatSession]:
         """Recupera uma sessão de chat pelo seu ID."""
@@ -59,6 +61,7 @@ class IChatSessionRepository(Protocol):
 # --- Interfaces de Serviço de Infraestrutura/Adapters ---
 
 
+@runtime_checkable
 class ILLMService(Protocol):
     def generate_response(self, prompt_details: LLMPromptDetails) -> LLMResponse:  # Usando DTOs
         """
@@ -69,6 +72,7 @@ class ILLMService(Protocol):
         ...
 
 
+@runtime_checkable
 class IFileContextBuilder(Protocol):
     def build_context_from_paths(self, paths: List[Path]) -> List[FileContextItem]:  # Retorna lista de DTOs
         """
@@ -78,6 +82,7 @@ class IFileContextBuilder(Protocol):
         ...
 
 
+@runtime_checkable
 class ICommandExecutor(Protocol):
     async def execute_command(
         self,
@@ -89,6 +94,7 @@ class ICommandExecutor(Protocol):
         ...
 
 
+@runtime_checkable
 class IAgentService(Protocol):  # Ou IAgentOrchestrator
     async def invoke_agent(self, agent_input: AgentInput) -> AgentOutput:  # Usando DTOs
         """
