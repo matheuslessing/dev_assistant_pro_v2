@@ -9,7 +9,7 @@ open_session_requested = signal("ui-open-session-requested")  # Args: session_id
 import_external_project_requested = signal("ui-import-external-project-requested")  # Args: name: str, path: Path
 
 # FileExplorerPanel
-context_selection_changed = signal("ui-context-selection-changed")  # Args: selected_paths: List[Path]
+ui_context_selection_changed = signal("ui-context-selection-changed")  # Args: selected_paths: List[Path]
 
 # ChatPanel
 user_chat_submitted = signal("ui-user-chat-submitted")  # Args: user_message: str

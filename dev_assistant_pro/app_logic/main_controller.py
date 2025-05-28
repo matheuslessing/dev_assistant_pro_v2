@@ -149,7 +149,9 @@ class MainController:
         if not self.main_window:
             return
         logger.debug("Conectando sinais Blinker da UI ao MainController...")
-        app_signals.context_selection_changed.connect(self._handle_context_selection_changed)
+        app_signals.ui_context_selection_changed.connect(
+            self._handle_context_selection_or_cwd_changed
+        )  # Renomear handler
         app_signals.user_chat_submitted.connect(self._handle_user_chat_submission)
         app_signals.save_spec_and_generate_plan_requested.connect(self._handle_save_spec_and_generate_plan)
         app_signals.refine_specification_with_agent_requested.connect(
@@ -375,13 +377,20 @@ class MainController:
         except Exception as e:
             logger.error(f"Erro ao salvar estado ao sair: {e}", exc_info=True)
 
-    def _handle_context_selection_changed(self, sender: Any, **kwargs: Any):
+    def _handle_context_selection_or_cwd_changed(self, sender: Any, **kwargs: Any):
         selected_paths_any = kwargs.get("selected_paths")
-        if isinstance(selected_paths_any, list):
-            # Garantir que são Paths
+        new_cwd_any = kwargs.get("new_cwd")  # Novo kwarg que FileExplorer pode enviar
+
+        if new_cwd_any and isinstance(new_cwd_any, Path):
+            logger.info(f"MainController: CWD changed via FileExplorer: {new_cwd_any} {sender}")
+            self._session_service.update_active_session_cwd(new_cwd_any)
+            # Se o CWD mudou, o contexto de arquivos pode precisar ser reavaliado ou limpo
+            # dependendo da lógica desejada. Por enquanto, vamos assumir que mudar CWD
+            # não limpa automaticamente o contexto de arquivos, a menos que o usuário o faça.
+
+        if selected_paths_any is not None and isinstance(selected_paths_any, list):
             selected_paths: List[Path] = [Path(p) for p in selected_paths_any if isinstance(p, (str, Path))]
-            logger.info(f"MainController: Context selection changed: {len(selected_paths)} items.{sender}")
-            # Chamar o serviço para atualizar o AppState
+            logger.info(f"MainController: Context selection changed: {len(selected_paths)} items.")
             self._session_service.update_active_session_context_files(selected_paths)
-        else:
-            logger.warning(f"MainController: context_selection_changed com payload inválido: {selected_paths_any}")
+        elif new_cwd_any is None and selected_paths_any is None:  # Sinal emitido sem dados relevantes
+            logger.warning("MainController: context_selection_changed sem payload útil.")
