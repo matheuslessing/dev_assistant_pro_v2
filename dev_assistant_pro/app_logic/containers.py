@@ -17,6 +17,10 @@ from dev_assistant_pro.core.domain.ports import (
     IFileContextBuilder,
     ILLMService,
 )
+from dev_assistant_pro.core.use_cases.manage_application_configuration_service import (
+    ManageApplicationConfigurationService,
+)
+from dev_assistant_pro.core.use_cases.manage_chat_session_service import ManageChatSessionService
 from dev_assistant_pro.infrastructure.external_services.file_context_builder_impl import FileContextBuilderImpl
 from dev_assistant_pro.infrastructure.external_services.subprocess_command_executor import SubprocessCommandExecutor
 from dev_assistant_pro.infrastructure.llm_services.langchain_llm_service_adapter import LangChainLLMServiceAdapter
@@ -154,8 +158,13 @@ class CoreContainer(containers.DeclarativeContainer):
     agent_service_port: providers.Dependency[IAgentService] = providers.Dependency()
     app_state_instance = providers.Dependency[AppState]
 
-    manage_app_config_service: providers.Provider[Any] = providers.Provider()
-    manage_chat_session_service: providers.Provider[Any] = providers.Provider()
+    manage_app_config_service = providers.Factory(
+        ManageApplicationConfigurationService, config_repository=application_config_repo, app_state=app_state_instance
+    )
+    manage_chat_session_service = providers.Factory(
+        ManageChatSessionService, session_repository=chat_session_repo, app_state=app_state_instance
+    )
+
     project_specification_service: providers.Provider[Any] = providers.Provider()
     implementation_plan_service: providers.Provider[Any] = providers.Provider()
     step_execution_service: providers.Provider[Any] = providers.Provider()
