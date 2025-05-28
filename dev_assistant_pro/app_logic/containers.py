@@ -17,10 +17,12 @@ from dev_assistant_pro.core.domain.ports import (
     IFileContextBuilder,
     ILLMService,
 )
+from dev_assistant_pro.core.use_cases.implementation_plan_service import ImplementationPlanService
 from dev_assistant_pro.core.use_cases.manage_application_configuration_service import (
     ManageApplicationConfigurationService,
 )
 from dev_assistant_pro.core.use_cases.manage_chat_session_service import ManageChatSessionService
+from dev_assistant_pro.core.use_cases.project_specification_service import ProjectSpecificationService
 from dev_assistant_pro.infrastructure.external_services.file_context_builder_impl import FileContextBuilderImpl
 from dev_assistant_pro.infrastructure.external_services.subprocess_command_executor import SubprocessCommandExecutor
 from dev_assistant_pro.infrastructure.llm_services.langchain_llm_service_adapter import LangChainLLMServiceAdapter
@@ -164,9 +166,15 @@ class CoreContainer(containers.DeclarativeContainer):
     manage_chat_session_service = providers.Factory(
         ManageChatSessionService, session_repository=chat_session_repo, app_state=app_state_instance
     )
-
-    project_specification_service: providers.Provider[Any] = providers.Provider()
-    implementation_plan_service: providers.Provider[Any] = providers.Provider()
+    project_specification_service = providers.Factory(
+        ProjectSpecificationService, llm_service=llm_service_port, app_state=app_state_instance
+    )
+    implementation_plan_service = providers.Factory(
+        ImplementationPlanService,
+        agent_service=agent_service_port,
+        app_state=app_state_instance,
+        chat_session_service=manage_chat_session_service,  # Injetar o serviço de sessão
+    )
     step_execution_service: providers.Provider[Any] = providers.Provider()
     agent_orchestration_service: providers.Provider[Any] = providers.Provider()
 
