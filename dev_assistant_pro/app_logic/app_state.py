@@ -1,5 +1,6 @@
 # dev_assistant_pro/app_logic/app_state.py
 import logging
+from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
 # Não precisa mais de BaseModel, Field, PrivateAttr do Pydantic aqui
@@ -94,7 +95,8 @@ class AppState:  # NÃO HERDA MAIS DE pydantic.v1.BaseModel
     def add_status_bar_message(self, message: str, clear_after: Optional[int] = None) -> None:
         self._status_bar_message_val = message
         self._status_bar_clear_after_val = clear_after
-        self._notify_listeners(self._listeners_status_bar_message, message, clear_after)
+        payload = (message, clear_after, datetime.now())  # Adicionar timestamp se quiser
+        self._notify_listeners(self._listeners_status_bar_message, payload)
 
     def add_console_message(self, text: str, tag: str = "stdout") -> None:
         console_msg = ConsoleMessage(text=text, tag=tag)

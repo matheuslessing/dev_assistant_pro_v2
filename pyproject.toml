@@ -9,7 +9,6 @@ license = {text = "MIT"}
 readme = "README.md"
 requires-python = "^3.13"
 dependencies = [
-    "pyqt6 (>=6.9.0,<7.0.0)",
     "dependency-injector (>=4.46.0,<5.0.0)",
     "blinker (>=1.9.0,<2.0.0)",
     "langchain (>=0.3.25,<0.4.0)",
@@ -20,7 +19,8 @@ dependencies = [
     "sqlalchemy (>=2.0.41,<3.0.0)",
     "alembic (>=1.16.1,<2.0.0)",
     "langchain-openai (>=0.3.18,<0.4.0)",
-    "langchain-google-genai (>=2.1.4,<3.0.0)"
+    "langchain-google-genai (>=2.1.4,<3.0.0)",
+    "pyqt6 (>=6.9.0,<7.0.0)"
 ]
 
 

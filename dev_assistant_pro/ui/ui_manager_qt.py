@@ -9,9 +9,9 @@ from dev_assistant_pro.app_logic.app_state import AppState
 
 from .panels.chat_panel_qt import ChatPanelQt
 from .panels.console_panel_qt import ConsolePanelQt
+from .panels.file_explorer_panel_qt import FileExplorerPanelQt
 
 # Importar os painéis que acabamos de criar (esqueletos)
-from .panels.file_explorer_panel_qt import FileExplorerPanelQt
 from .panels.plan_display_panel_qt import PlanDisplayPanelQt
 from .panels.settings_panel_qt import SettingsPanelQt  # Este é o QTabWidget
 
@@ -52,7 +52,7 @@ class UIManagerQt(QWidget):
         # --- Painel Centro (Vertical Splitter: Chat | Console) ---
         center_v_splitter = QSplitter(Qt.Orientation.Vertical)
 
-        self.chat_panel = ChatPanelQt(app_state=self._app_state)
+        self.chat_panel = ChatPanelQt(app_state=self._app_state)  # Instanciar
         center_v_splitter.addWidget(self.chat_panel)
 
         self.console_panel = ConsolePanelQt(app_state=self._app_state)

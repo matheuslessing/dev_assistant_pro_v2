@@ -49,24 +49,27 @@ class MainWindow(QMainWindow):
         else:
             self.setWindowTitle(f"{base_title} - Nenhuma Sessão Ativa")
 
-    @pyqtSlot(object)  # Usar 'object' para o payload do listener do AppState
-    def on_active_session_changed(self, payload: Any):  # Payload é ChatSession ou None
-        active_session: Optional[ChatSession] = payload
+    @pyqtSlot(object)
+    def on_active_session_changed(self, payload: Any):
+        active_session: Optional[ChatSession] = payload if isinstance(payload, ChatSession) else None
         logger.debug(f"MainWindow: Sessão ativa mudou para ID {active_session.id if active_session else 'None'}")
         self.update_title()
-        if self.ui_manager and self.ui_manager.file_explorer_panel:  # Adicionar esta chamada
-            self.ui_manager.file_explorer_panel.on_active_session_changed_from_appstate(active_session)
-        if self.ui_manager and self.ui_manager.chat_panel:
-            self.ui_manager.chat_panel.repopulate_messages(active_session.messages if active_session else [])
-        if self.ui_manager and self.ui_manager.plan_display_tab_panel:  # Corrigido para _tab_panel
-            self.ui_manager.plan_display_tab_panel.display_plan(
-                active_session.development_plan if active_session else None
-            )
-        # TODO: Atualizar FileExplorer com o CWD da sessão e contexto de arquivos
+        if self.ui_manager:  # <--- ADICIONAR CHECAGEM
+            if self.ui_manager.file_explorer_panel:
+                self.ui_manager.file_explorer_panel.on_active_session_changed_from_appstate(active_session)
+            if self.ui_manager.chat_panel:
+                self.ui_manager.chat_panel.repopulate_messages(active_session.messages if active_session else [])
+                self.ui_manager.chat_panel.update_context_from_appstate(
+                    active_session.context_file_paths if active_session else []
+                )
+            if self.ui_manager.plan_display_tab_panel:
+                self.ui_manager.plan_display_tab_panel.display_plan(
+                    active_session.development_plan if active_session else None
+                )
 
     @pyqtSlot(object)
-    def on_application_config_changed(self, payload: Any):  # Payload é ApplicationConfig ou None
-        app_config: Optional[ApplicationConfig] = payload
+    def on_application_config_changed(self, payload: Any):
+        app_config: Optional[ApplicationConfig] = payload if isinstance(payload, ApplicationConfig) else None
         logger.debug("MainWindow: Configuração da aplicação mudou.")
         if (
             self.ui_manager
@@ -75,15 +78,14 @@ class MainWindow(QMainWindow):
             and self.ui_manager.settings_tab_panel.llm_config_panel
             and hasattr(self.ui_manager.settings_tab_panel.llm_config_panel, "load_config_from_dto")
             and app_config
-        ):  # Supondo que LLMConfigPanelQt terá este método
+        ):
             self.ui_manager.settings_tab_panel.llm_config_panel.load_config_from_dto(app_config)
 
     @pyqtSlot(bool)
     def on_agent_busy_status_changed(self, is_busy: bool):
         logger.debug(f"MainWindow: Status 'agent_is_busy' mudou para {is_busy}.")
-        if self.ui_manager and self.ui_manager.chat_panel:
+        if self.ui_manager and self.ui_manager.chat_panel:  # <--- ADICIONAR CHECAGEM
             self.ui_manager.chat_panel.set_input_enabled(not is_busy)
-        # A barra de status é atualizada por on_status_bar_message_update
 
     @pyqtSlot(object)  # Payload é a tupla (message, clear_after, timestamp)
     def on_status_bar_message_update(self, payload: Any):
@@ -111,13 +113,13 @@ class MainWindow(QMainWindow):
         elif clear_duration == 0:
             self.status_bar.showMessage("Pronto.")
 
-    @pyqtSlot(object)  # Payload é ConsoleMessage DTO
+    @pyqtSlot(object)
     def on_console_message_added(self, payload: Any):
         if not isinstance(payload, ConsoleMessage):
             return
         console_msg_dto: ConsoleMessage = payload
         logger.debug(f"MainWindow: Nova mensagem para console [{console_msg_dto.tag}]: {console_msg_dto.text[:70]}...")
-        if self.ui_manager and self.ui_manager.console_panel:
+        if self.ui_manager and self.ui_manager.console_panel:  # <--- ADICIONAR CHECAGEM
             self.ui_manager.console_panel.add_message(console_msg_dto.text, console_msg_dto.tag)
 
     def closeEvent(self, event: Any):  # QCloseEvent

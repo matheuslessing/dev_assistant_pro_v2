@@ -1,4 +1,5 @@
 # dev_assistant_pro/app_logic/main_controller.py
+import asyncio
 import json  # Adicionado json
 import logging
 import sys
@@ -6,6 +7,12 @@ from datetime import datetime  # Adicionado datetime
 from pathlib import Path
 from typing import Any, List, Optional  # Adicionado Dict, List
 
+from PyQt6.QtCore import (
+    QObject,
+    QThread,
+    pyqtSlot,  # Para rodar async em thread
+)
+from PyQt6.QtCore import pyqtSignal as QtSignal
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 # from PySide6.QtWidgets import QApplication, QMessageBox
@@ -31,6 +38,28 @@ from . import signals as app_signals
 logger = logging.getLogger("DevAssistantApp.AppLogic")
 
 
+class CoroutineWorker(QObject):
+    finished = QtSignal(object)  # Sinal para emitir o resultado da corrotina
+    error = QtSignal(Exception)  # Sinal para emitir exceções
+
+    def __init__(self, coro, parent=None):
+        super().__init__(parent)
+        self.coro = coro
+
+    @pyqtSlot()
+    def run(self):
+        try:
+            # Criar um novo loop de eventos para esta thread se não houver um
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            result = loop.run_until_complete(self.coro)
+            self.finished.emit(result)
+        except Exception as e:
+            self.error.emit(e)
+        finally:
+            loop.close()
+
+
 class MainController:
     # ... (__init__ como antes) ...
     def __init__(
@@ -52,7 +81,7 @@ class MainController:
         self._plan_service = plan_service
         self._step_exec_service = step_exec_service
         self._agent_service = agent_service
-
+        self._active_threads: List[QThread] = []
         self.main_window: Optional[MainWindow] = None
         self._is_shutting_down = False
         logger.debug("MainController inicializado.")
@@ -152,18 +181,18 @@ class MainController:
         app_signals.ui_context_selection_changed.connect(
             self._handle_context_selection_or_cwd_changed
         )  # Renomear handler
-        app_signals.user_chat_submitted.connect(self._handle_user_chat_submission)
-        app_signals.save_spec_and_generate_plan_requested.connect(self._handle_save_spec_and_generate_plan)
+        app_signals.user_chat_submitted.connect(
+            self._handle_user_chat_submission_sync_wrapper
+        )  # Mudar para wrapper síncrono
+        app_signals.save_spec_and_generate_plan_requested.connect(self._handle_save_spec_and_generate_plan_sync_wrapper)
         app_signals.refine_specification_with_agent_requested.connect(
             self._handle_refine_specification_request
         )  # Nome do handler corrigido
         app_signals.refine_step_with_agent_requested.connect(
-            self._handle_refine_step_request
+            self._handle_refine_step_request_sync_wrapper
         )  # Nome do handler corrigido
-        app_signals.execute_step_with_agent_requested.connect(
-            self._handle_execute_step_request
-        )  # Nome do handler corrigido
-        # ... conectar outros sinais ...
+        app_signals.execute_step_with_agent_requested.connect(self._handle_execute_step_request_sync_wrapper)
+        app_signals.context_item_removal_requested.connect(self._handle_context_item_removal)  # Novo handler
         self._qt_app.aboutToQuit.connect(self.on_application_quit)
 
     def _connect_app_state_listeners(self):
@@ -176,46 +205,64 @@ class MainController:
         self._app_state.add_status_bar_message_listener(self.main_window.on_status_bar_message_update)  # Corrigido
         self._app_state.add_console_message_added_listener(self.main_window.on_console_message_added)
 
-    async def _handle_user_chat_submission(self, sender: Any, **kwargs: Any):
+    def _handle_user_chat_submission_sync_wrapper(self, sender: Any, **kwargs: Any):
         user_message_any = kwargs.get("user_message")
         if not isinstance(user_message_any, str) or not user_message_any.strip():
             logger.warning(
-                "MainController: _handle_user_chat_submission recebeu mensagem vazia ou tipo inválido." + sender
+                f"MainController: _handle_user_chat_submission_sync_wrapper recebeu mensagem vazia ou tipo inválido.{sender}"
             )
             return
 
         user_message: str = user_message_any
-        logger.info(f"MainController: User chat submitted: '{user_message[:50]}...'")
+        logger.info(f"MainController (SyncWrapper): User chat submitted: '{user_message[:50]}...'")
 
+        # Adicionar mensagem do usuário à UI imediatamente (via serviço)
         self._session_service.add_message_to_active_session(ChatMessage(sender="Você", content=user_message))
 
+        # Desabilitar input do chat na UI
         if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
             self.main_window.ui_manager.chat_panel.set_input_enabled(False)
 
-        agent_input = AgentInput(user_message=user_message, intent="general_chat")
-        try:
-            agent_output = await self._agent_service.invoke_agent(agent_input)
+        # Preparar a corrotina
+        coro = self._process_user_chat_async(user_message)
+
+        # Definir slots para os resultados da corrotina
+        @pyqtSlot(object)
+        def on_chat_processing_finished(agent_output: AgentOutput):
+            logger.debug("Processamento do chat (async) finalizado.")
             self._process_agent_output_for_chat(agent_output)
-        except Exception as e:
-            logger.error(f"Erro ao processar chat do usuário com agente: {e}", exc_info=True)
-            self._session_service.add_message_to_active_session(
-                ChatMessage(sender="Assistente", content=f"Desculpe, ocorreu um erro: {e}", is_error=True)
-            )
-        finally:
             if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
                 self.main_window.ui_manager.chat_panel.set_input_enabled(True)
 
-    async def _handle_save_spec_and_generate_plan(self, sender: Any, **kwargs: Any):
+        @pyqtSlot(Exception)
+        def on_chat_processing_error(e: Exception):
+            logger.error(f"Erro no processamento assíncrono do chat: {e}", exc_info=True)
+            self._session_service.add_message_to_active_session(
+                ChatMessage(
+                    sender="Assistente", content=f"Desculpe, ocorreu um erro no processamento: {e}", is_error=True
+                )
+            )
+            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+                self.main_window.ui_manager.chat_panel.set_input_enabled(True)
+
+        self._run_coroutine_in_thread(coro, on_chat_processing_finished, on_chat_processing_error)
+
+    async def _process_user_chat_async(self, user_message: str) -> AgentOutput:  # Lógica async original
+        """Lógica assíncrona real para processar o chat."""
+        agent_input = AgentInput(user_message=user_message, intent="general_chat")
+        try:
+            agent_output = await self._agent_service.invoke_agent(agent_input)
+            return agent_output
+        except Exception as e:
+            logger.error(f"Exceção em _process_user_chat_async: {e}", exc_info=True)
+            # Retornar um AgentOutput com a exceção para ser tratado pelo slot de erro
+            return AgentOutput(response_payload=e)
+
+    def _handle_save_spec_and_generate_plan_sync_wrapper(self, sender: Any, **kwargs: Any):
         specification_text_any = kwargs.get("specification_text")
         if not isinstance(specification_text_any, str) or not specification_text_any.strip():
-            logger.warning(
-                "MainController: _handle_save_spec_and_generate_plan recebeu especificação vazia ou tipo inválido."
-                + sender
-            )
             return
-
         specification_text: str = specification_text_any
-        logger.info(f"MainController: Save spec & generate plan: '{specification_text[:50]}...'")
 
         self._session_service.add_message_to_active_session(
             ChatMessage(sender="Você", content=f"Gerando plano para especificação: {specification_text[:60]}...")
@@ -223,13 +270,22 @@ class MainController:
         if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
             self.main_window.ui_manager.chat_panel.set_input_enabled(False)
 
-        try:
-            await self._plan_service.generate_implementation_plan(specification_text)
-        except Exception as e:
-            logger.error(f"Erro em _handle_save_spec_and_generate_plan: {e}", exc_info=True)
-        finally:
+        coro = self._plan_service.generate_implementation_plan(specification_text)  # Este método já é async
+
+        @pyqtSlot(object)  # O resultado de generate_implementation_plan é None
+        def on_finished(result: Any):  # result será None
+            logger.info(f"Geração de plano (async) concluída. {sender} {result}")
             if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
                 self.main_window.ui_manager.chat_panel.set_input_enabled(True)
+
+        @pyqtSlot(Exception)
+        def on_error(e: Exception):
+            logger.error(f"Erro na geração de plano (async): {e}", exc_info=True)
+            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+                self.main_window.ui_manager.chat_panel.set_input_enabled(True)
+            # A mensagem de erro já deve ter sido adicionada ao chat pelo serviço
+
+        self._run_coroutine_in_thread(coro, on_finished, on_error)
 
     def _handle_refine_specification_request(self, sender: Any, **kwargs: Any):  # Nome do handler corrigido
         current_spec_any = kwargs.get("current_spec")
@@ -255,74 +311,6 @@ class MainController:
         except Exception as e:
             logger.error(f"Erro em _handle_refine_specification_request: {e}", exc_info=True)
             response_handler_callback(None, str(e))
-
-    async def _handle_refine_step_request(self, sender: Any, **kwargs: Any):  # Nome do handler corrigido
-        step_id_any = kwargs.get("step_id")
-        step_title_any = kwargs.get("step_title")
-        step_description_any = kwargs.get("step_description")
-        project_spec_any = kwargs.get("project_spec")
-
-        if not (
-            isinstance(step_id_any, str)
-            and step_id_any
-            and isinstance(step_title_any, str)  # Título pode ser vazio, mas deve ser str
-            and isinstance(step_description_any, str)  # Descrição pode ser vazia
-            and isinstance(project_spec_any, str)
-            and project_spec_any
-        ):
-            logger.error(f"Argumentos inválidos para _handle_refine_step_request: {kwargs}" + sender)
-            return
-
-        step_id: str = step_id_any
-        step_title: str = step_title_any
-        step_description: str = step_description_any
-        project_spec: str = project_spec_any
-        logger.info(f"MainController: Refine step request: ID='{step_id}', Title='{step_title[:30]}...'")
-
-        if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
-            self.main_window.ui_manager.chat_panel.set_input_enabled(False)
-        try:
-            await self._plan_service.refine_implementation_step(step_id, step_title, step_description, project_spec)
-        except Exception as e:
-            logger.error(f"Erro em _handle_refine_step_request: {e}", exc_info=True)
-        finally:
-            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
-                self.main_window.ui_manager.chat_panel.set_input_enabled(True)
-
-    async def _handle_execute_step_request(self, sender: Any, **kwargs: Any):  # Nome do handler corrigido
-        step_id_any = kwargs.get("step_id")
-        step_title_any = kwargs.get("step_title")
-        step_description_any = kwargs.get("step_description")
-        project_spec_any = kwargs.get("project_spec")
-
-        if not (
-            isinstance(step_id_any, str)
-            and step_id_any
-            and isinstance(step_title_any, str)
-            and isinstance(step_description_any, str)
-            and isinstance(project_spec_any, str)
-            and project_spec_any
-        ):
-            logger.error(f"Argumentos inválidos para _handle_execute_step_request: {kwargs}" + sender)
-            return
-
-        step_id: str = step_id_any
-        step_title: str = step_title_any
-        step_description: str = step_description_any
-        project_spec: str = project_spec_any
-        logger.info(f"MainController: Execute step request: ID='{step_id}', Title='{step_title[:30]}...'")
-
-        if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
-            self.main_window.ui_manager.chat_panel.set_input_enabled(False)
-        try:
-            await self._step_exec_service.request_agent_assistance_for_step(
-                step_id, step_title, step_description, project_spec
-            )
-        except Exception as e:
-            logger.error(f"Erro em _handle_execute_step_request: {e}", exc_info=True)
-        finally:
-            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
-                self.main_window.ui_manager.chat_panel.set_input_enabled(True)
 
     def _process_agent_output_for_chat(self, agent_output: AgentOutput):
         payload = agent_output.response_payload
@@ -394,3 +382,136 @@ class MainController:
             self._session_service.update_active_session_context_files(selected_paths)
         elif new_cwd_any is None and selected_paths_any is None:  # Sinal emitido sem dados relevantes
             logger.warning("MainController: context_selection_changed sem payload útil.")
+
+    def _handle_context_item_removal(self, sender: Any, **kwargs: Any):
+        path_to_remove_any = kwargs.get("path_to_remove")
+        if not isinstance(path_to_remove_any, Path):
+            logger.warning(
+                f"MainController: _handle_context_item_removal com path inválido: {path_to_remove_any} {sender}"
+            )
+            return
+
+        path_to_remove: Path = path_to_remove_any
+        logger.info(f"MainController: Remoção de contexto solicitada para: {path_to_remove}")
+
+        active_session = self._app_state.active_chat_session
+        if active_session and active_session.context_file_paths:
+            current_context = list(active_session.context_file_paths)  # Copiar
+            if path_to_remove in current_context:
+                current_context.remove(path_to_remove)
+                self._session_service.update_active_session_context_files(current_context)
+                # O AppState notificará a UI (FileExplorer e ChatPanel) para atualizar.
+                self._app_state.add_status_bar_message(
+                    f"'{path_to_remove.name}' removido do contexto.", clear_after=2000
+                )
+
+    def _handle_refine_step_request_sync_wrapper(self, sender: Any, **kwargs: Any):
+        step_id_any = kwargs.get("step_id")
+        step_title_any = kwargs.get("step_title")
+        step_description_any = kwargs.get("step_description")
+        project_spec_any = kwargs.get("project_spec")
+
+        if not (
+            isinstance(step_id_any, str)
+            and step_id_any
+            and isinstance(step_title_any, str)  # Título pode ser vazio, mas deve ser str
+            and isinstance(step_description_any, str)  # Descrição pode ser vazia
+            and isinstance(project_spec_any, str)
+            and project_spec_any
+        ):
+            logger.error(f"Argumentos inválidos para _handle_refine_step_request: {kwargs}" + sender)
+            return
+
+        step_id: str = step_id_any
+        step_title: str = step_title_any
+        step_description: str = step_description_any
+        project_spec: str = project_spec_any
+        logger.info(f"MainController: Refine step request: ID='{step_id}', Title='{step_title[:30]}...'")
+
+        if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+            self.main_window.ui_manager.chat_panel.set_input_enabled(False)
+
+        coro = self._plan_service.refine_implementation_step(step_id, step_title, step_description, project_spec)
+
+        @pyqtSlot(object)
+        def on_finished(result: Any):
+            logger.info(f"MainController: Refine step request: {result}")
+            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+                self.main_window.ui_manager.chat_panel.set_input_enabled(True)
+
+        @pyqtSlot(Exception)
+        def on_error(e: Exception):
+            logger.error(f"MainController: Refine step request: {e}")
+            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+                self.main_window.ui_manager.chat_panel.set_input_enabled(True)
+
+        self._run_coroutine_in_thread(coro, on_finished, on_error)
+
+    def _handle_execute_step_request_sync_wrapper(self, sender: Any, **kwargs: Any):
+        step_id_any = kwargs.get("step_id")
+        step_title_any = kwargs.get("step_title")
+        step_description_any = kwargs.get("step_description")
+        project_spec_any = kwargs.get("project_spec")
+
+        if not (
+            isinstance(step_id_any, str)
+            and step_id_any
+            and isinstance(step_title_any, str)
+            and isinstance(step_description_any, str)
+            and isinstance(project_spec_any, str)
+            and project_spec_any
+        ):
+            logger.error(f"Argumentos inválidos para _handle_execute_step_request: {kwargs}" + sender)
+            return
+
+        step_id: str = step_id_any
+        step_title: str = step_title_any
+        step_description: str = step_description_any
+        project_spec: str = project_spec_any
+        logger.info(f"MainController: Execute step request: ID='{step_id}', Title='{step_title[:30]}...'")
+
+        if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+            self.main_window.ui_manager.chat_panel.set_input_enabled(False)
+
+        coro = self._step_exec_service.request_agent_assistance_for_step(
+            step_id, step_title, step_description, project_spec
+        )
+
+        @pyqtSlot(object)
+        def on_finished(result: Any):
+            logger.error(f"MainController: Execute step request: {result}")
+            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+                self.main_window.ui_manager.chat_panel.set_input_enabled(True)
+
+        @pyqtSlot(Exception)
+        def on_error(e: Exception):
+            logger.error(f"MainController: Execute step request: {e}")
+            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+                self.main_window.ui_manager.chat_panel.set_input_enabled(True)
+
+        self._run_coroutine_in_thread(coro, on_finished, on_error)
+
+    def _run_coroutine_in_thread(self, coro, on_finished_slot, on_error_slot):
+        thread = QThread()
+        worker = CoroutineWorker(coro)
+        worker.moveToThread(thread)
+
+        worker.finished.connect(on_finished_slot)
+        worker.error.connect(on_error_slot)
+
+        thread.started.connect(worker.run)
+
+        # Função para limpar a thread da lista quando ela terminar
+        def cleanup_thread():
+            logger.debug(f"Thread {thread} finalizada, removendo da lista de ativas.")
+            if thread in self._active_threads:
+                self._active_threads.remove(thread)
+            worker.deleteLater()
+            thread.deleteLater()
+
+        worker.finished.connect(thread.quit)
+        worker.error.connect(thread.quit)
+        thread.finished.connect(cleanup_thread)  # Usar o slot de limpeza
+
+        self._active_threads.append(thread)  # Adicionar à lista para manter referência
+        thread.start()
