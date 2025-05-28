@@ -54,6 +54,8 @@ class MainWindow(QMainWindow):
         active_session: Optional[ChatSession] = payload
         logger.debug(f"MainWindow: Sessão ativa mudou para ID {active_session.id if active_session else 'None'}")
         self.update_title()
+        if self.ui_manager and self.ui_manager.file_explorer_panel:  # Adicionar esta chamada
+            self.ui_manager.file_explorer_panel.on_active_session_changed_from_appstate(active_session)
         if self.ui_manager and self.ui_manager.chat_panel:
             self.ui_manager.chat_panel.repopulate_messages(active_session.messages if active_session else [])
         if self.ui_manager and self.ui_manager.plan_display_tab_panel:  # Corrigido para _tab_panel

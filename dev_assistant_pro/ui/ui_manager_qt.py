@@ -46,7 +46,7 @@ class UIManagerQt(QWidget):
         main_h_layout.addWidget(h_splitter_main)  # Adicionar ao layout do UIManagerQt
 
         # --- Painel Esquerdo (File Explorer) ---
-        self.file_explorer_panel = FileExplorerPanelQt(app_state=self._app_state)
+        self.file_explorer_panel = FileExplorerPanelQt(app_state=self._app_state)  # Instanciar
         h_splitter_main.addWidget(self.file_explorer_panel)
 
         # --- Painel Centro (Vertical Splitter: Chat | Console) ---

@@ -4,7 +4,7 @@ import logging
 import sys
 from datetime import datetime  # Adicionado datetime
 from pathlib import Path
-from typing import Any, Optional  # Adicionado Dict, List
+from typing import Any, List, Optional  # Adicionado Dict, List
 
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
@@ -149,6 +149,7 @@ class MainController:
         if not self.main_window:
             return
         logger.debug("Conectando sinais Blinker da UI ao MainController...")
+        app_signals.context_selection_changed.connect(self._handle_context_selection_changed)
         app_signals.user_chat_submitted.connect(self._handle_user_chat_submission)
         app_signals.save_spec_and_generate_plan_requested.connect(self._handle_save_spec_and_generate_plan)
         app_signals.refine_specification_with_agent_requested.connect(
@@ -373,3 +374,14 @@ class MainController:
             logger.info("Estado salvo com sucesso.")
         except Exception as e:
             logger.error(f"Erro ao salvar estado ao sair: {e}", exc_info=True)
+
+    def _handle_context_selection_changed(self, sender: Any, **kwargs: Any):
+        selected_paths_any = kwargs.get("selected_paths")
+        if isinstance(selected_paths_any, list):
+            # Garantir que são Paths
+            selected_paths: List[Path] = [Path(p) for p in selected_paths_any if isinstance(p, (str, Path))]
+            logger.info(f"MainController: Context selection changed: {len(selected_paths)} items.{sender}")
+            # Chamar o serviço para atualizar o AppState
+            self._session_service.update_active_session_context_files(selected_paths)
+        else:
+            logger.warning(f"MainController: context_selection_changed com payload inválido: {selected_paths_any}")
