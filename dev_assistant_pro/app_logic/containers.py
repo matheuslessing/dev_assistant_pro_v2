@@ -23,6 +23,7 @@ from dev_assistant_pro.core.use_cases.manage_application_configuration_service i
 )
 from dev_assistant_pro.core.use_cases.manage_chat_session_service import ManageChatSessionService
 from dev_assistant_pro.core.use_cases.project_specification_service import ProjectSpecificationService
+from dev_assistant_pro.core.use_cases.step_execution_service import StepExecutionService
 from dev_assistant_pro.infrastructure.external_services.file_context_builder_impl import FileContextBuilderImpl
 from dev_assistant_pro.infrastructure.external_services.subprocess_command_executor import SubprocessCommandExecutor
 from dev_assistant_pro.infrastructure.llm_services.langchain_llm_service_adapter import LangChainLLMServiceAdapter
@@ -175,7 +176,12 @@ class CoreContainer(containers.DeclarativeContainer):
         app_state=app_state_instance,
         chat_session_service=manage_chat_session_service,  # Injetar o serviço de sessão
     )
-    step_execution_service: providers.Provider[Any] = providers.Provider()
+    step_execution_service = providers.Factory(  # Adicionar provider
+        StepExecutionService,
+        agent_service=agent_service_port,  # Usa IAgentService
+        app_state=app_state_instance,
+        chat_session_service=manage_chat_session_service,
+    )
     agent_orchestration_service: providers.Provider[Any] = providers.Provider()
 
 
