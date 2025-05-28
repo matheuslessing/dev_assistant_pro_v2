@@ -134,7 +134,7 @@ class MainController:
             and self._app_state.current_session_id is not None
             and current_app_config.last_active_session_id != self._app_state.current_session_id
         ):
-            updated_config = current_app_config.model_copy(
+            updated_config = current_app_config.copy(
                 update={"last_active_session_id": self._app_state.current_session_id}
             )
             try:

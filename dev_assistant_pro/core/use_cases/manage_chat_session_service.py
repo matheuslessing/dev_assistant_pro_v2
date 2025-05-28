@@ -121,7 +121,7 @@ class ManageChatSessionService:
 
             current_session = self._app_state.active_chat_session
             # Criar uma cópia com o novo plano. Pydantic model_copy é bom para isso.
-            updated_session = current_session.model_copy(update={"development_plan": plan})
+            updated_session = current_session.copy(update={"development_plan": plan})
             self._app_state.active_chat_session = updated_session  # Dispara o setter do AppState
             logger.debug("Plano de desenvolvimento da sessão ativa atualizado no AppState.")
         else:
@@ -134,7 +134,7 @@ class ManageChatSessionService:
             current_session = self._app_state.active_chat_session
             new_messages = list(current_session.messages)  # Criar cópia da lista
             new_messages.append(message)
-            updated_session = current_session.model_copy(update={"messages": new_messages})
+            updated_session = current_session.copy(update={"messages": new_messages})
             self._app_state.active_chat_session = updated_session
             logger.debug(
                 f"Mensagem '{message.sender}: {message.content[:30]}...' adicionada à sessão ativa no AppState."
@@ -147,7 +147,7 @@ class ManageChatSessionService:
     def update_active_session_context_files(self, context_paths: List[Path]) -> None:
         if self._app_state.active_chat_session:
             current_session = self._app_state.active_chat_session
-            updated_session = current_session.model_copy(update={"context_file_paths": context_paths})
+            updated_session = current_session.copy(update={"context_file_paths": context_paths})
             self._app_state.active_chat_session = updated_session
             logger.debug("Arquivos de contexto da sessão ativa atualizados no AppState.")
         else:
@@ -156,7 +156,7 @@ class ManageChatSessionService:
     def update_active_session_cwd(self, cwd: Optional[Path]) -> None:
         if self._app_state.active_chat_session:
             current_session = self._app_state.active_chat_session
-            updated_session = current_session.model_copy(update={"current_working_directory": cwd})
+            updated_session = current_session.copy(update={"current_working_directory": cwd})
             self._app_state.active_chat_session = updated_session
             logger.debug(f"CWD da sessão ativa atualizado para '{cwd}' no AppState.")
         else:

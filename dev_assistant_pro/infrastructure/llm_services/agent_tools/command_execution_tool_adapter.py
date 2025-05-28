@@ -2,7 +2,7 @@
 import asyncio
 import logging
 from pathlib import Path  # Para o working_directory opcional
-from typing import Any, Dict, List, Optional, Type
+from typing import Any, Dict, List, Optional
 
 from langchain_core.tools import BaseTool
 from pydantic.v1 import BaseModel, Field  # Usar pydantic v1 para LangChain tools
@@ -35,7 +35,7 @@ class CommandExecutionToolAdapter(BaseTool):
         "Se o comando específico identificado pela 'command_key' requer um parâmetro, você DEVE fornecê-lo através do campo 'parameter'. "
         "Opcionalmente, você pode sugerir um 'working_directory' para a execução do comando."
     )
-    args_schema: Type[BaseModel] = CommandInputSchema
+    # args_schema: Type[BaseModel] = CommandInputSchema
 
     command_executor: Any  # Interface injetada
     allowed_commands_map: Dict[str, Dict[str, Any]]

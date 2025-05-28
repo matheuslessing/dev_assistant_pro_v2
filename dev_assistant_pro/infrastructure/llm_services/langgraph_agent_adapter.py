@@ -100,7 +100,7 @@ class LangGraphAgentAdapter(IAgentService):
             step_dict = agent_input_dto.intent_details.get("current_step_details")
             if step_dict and isinstance(step_dict, dict):
                 try:
-                    current_step_from_input = ImplementationStep.model_validate(step_dict)
+                    current_step_from_input = ImplementationStep.validate(step_dict)
                 except Exception as e_val:
                     logger.warning(f"Não foi possível validar current_step_details do input: {e_val}")
 

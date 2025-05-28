@@ -38,7 +38,7 @@ class SQLAlchemyChatSessionRepository(IChatSessionRepository):
         if session_orm.development_plan_json:
             try:
                 plan_dict = json.loads(session_orm.development_plan_json)
-                dev_plan_dto = DevelopmentPlan.model_validate(plan_dict)  # Pydantic V2
+                dev_plan_dto = DevelopmentPlan.validate(plan_dict)  # Pydantic V2
             except (json.JSONDecodeError, TypeError) as e:  # Adicionado TypeError
                 logger.error(f"Erro ao decodificar JSON do plano para sessão {session_orm.id}: {e}", exc_info=True)
 
@@ -80,7 +80,7 @@ class SQLAlchemyChatSessionRepository(IChatSessionRepository):
         )
 
         if session_dto.development_plan:
-            session_orm.development_plan_json = session_dto.development_plan.model_dump_json(exclude_none=True)
+            session_orm.development_plan_json = session_dto.development_plan.json(exclude_none=True)
         else:
             session_orm.development_plan_json = None
 

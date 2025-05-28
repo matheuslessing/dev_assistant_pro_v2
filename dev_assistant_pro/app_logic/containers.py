@@ -1,5 +1,6 @@
 # dev_assistant_pro/app_logic/containers.py
 import logging
+from typing import Any, Dict
 
 from dependency_injector import containers, providers
 from sqlalchemy import Engine, create_engine
@@ -82,13 +83,13 @@ class InfrastructureContainer(containers.DeclarativeContainer):
 
 
 class CoreContainer(containers.DeclarativeContainer):
-    application_config_repo_port = providers.Dependency(instance_of=IApplicationConfigRepository)
-    chat_session_repo_port = providers.Dependency(instance_of=IChatSessionRepository)
-    llm_service_port_inj = providers.Dependency(instance_of=ILLMService)
-    file_context_builder_port_inj = providers.Dependency(instance_of=IFileContextBuilder)
-    command_executor_port_inj = providers.Dependency(instance_of=ICommandExecutor)
-    agent_service_port_inj = providers.Dependency(instance_of=IAgentService)
-    app_state_core_inj = providers.Dependency(instance_of=AppState)
+    application_config_repo_port = providers.Dependency[IApplicationConfigRepository]()
+    chat_session_repo_port = providers.Dependency[IChatSessionRepository]()
+    llm_service_port_inj = providers.Dependency[ILLMService]()
+    file_context_builder_port_inj = providers.Dependency[IFileContextBuilder]()
+    command_executor_port_inj = providers.Dependency[ICommandExecutor]()
+    agent_service_port_inj = providers.Dependency[IAgentService]()
+    app_state_core_inj = providers.Dependency(AppState)
 
     manage_app_config_service = providers.Factory(
         ManageApplicationConfigurationService,
@@ -120,7 +121,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     db_container = providers.Container(DatabaseContainer, config=config_container)
     app_state_singleton = providers.Singleton(AppState)
 
-    allowed_commands_map_provider = providers.Object({})
+    allowed_commands_map_provider = providers.Dependency[Dict[str, Any]]
 
     infra_container = providers.Container(
         InfrastructureContainer,

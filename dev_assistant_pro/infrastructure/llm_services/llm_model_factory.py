@@ -5,7 +5,7 @@ from typing import Optional  # Adicionado Any
 from langchain_core.language_models.chat_models import BaseChatModel  # Para tipo de retorno
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import AzureChatOpenAI, ChatOpenAI  # Adicionado AzureChatOpenAI
-from pydantic.v1 import SecretStr  # Importar SecretStr
+from pydantic import SecretStr  # Importar SecretStr
 
 # Importar o DTO de configuração do provedor LLM
 from dev_assistant_pro.core.domain.models import LLMProviderConfig
@@ -28,14 +28,15 @@ def create_llm_chat_model(provider_name: str, provider_config: LLMProviderConfig
         ValueError: Se o provedor não for suportado ou parâmetros essenciais estiverem faltando.
     """
     logger.info(
-        f"LLMModelFactory: Criando modelo para '{provider_name}' com config: {provider_config.model_dump(exclude={'api_key'})}"
+        f"LLMModelFactory: Criando modelo para '{provider_name}' com config: {provider_config.json(exclude={'api_key'})}"
     )
 
-    api_key_value = provider_config.api_key.get_secret_value() if provider_config.api_key else None
-    # ...
-    api_key_secretstr: Optional[SecretStr] = SecretStr(api_key_value) if api_key_value else None
+    api_key_str_value: Optional[str] = None
+    if provider_config.api_key:
+        api_key_str_value = provider_config.api_key.get_secret_value()
 
-    api_key_value = provider_config.api_key.get_secret_value() if provider_config.api_key else None
+    api_key_v2_secret: Optional[SecretStr] = SecretStr(api_key_str_value) if api_key_str_value is not None else None
+
     model_name_value = provider_config.model_name
     additional_params = provider_config.additional_params or {}  # Garantir que seja um dict
 
@@ -46,18 +47,18 @@ def create_llm_chat_model(provider_name: str, provider_config: LLMProviderConfig
         raise ValueError(f"Nome do modelo não configurado para o provedor '{provider_name}'.")
 
     if provider_name == "OpenAI":
-        if not api_key_value:
+        if not api_key_v2_secret:
             logger.warning("API Key não fornecida para OpenAI. Chamadas à API falharão.")
         logger.info(f"Configurando OpenAI: model={model_name_value}, temp={temperature}, max_tokens={max_tokens}")
         return ChatOpenAI(
             model=model_name_value,
-            api_key=api_key_secretstr,
+            api_key=api_key_v2_secret,
             temperature=temperature,
             # Outros parâmetros OpenAI podem ser adicionados de additional_params
             **{k: v for k, v in additional_params.items() if k not in ["temperature", "max_tokens"]},
         )
     elif provider_name == "Azure OpenAI":
-        if not api_key_value:
+        if not api_key_v2_secret:
             logger.warning("API Key não fornecida para Azure OpenAI. Chamadas à API falharão.")
 
         azure_endpoint = additional_params.get("azure_endpoint")
@@ -75,7 +76,7 @@ def create_llm_chat_model(provider_name: str, provider_config: LLMProviderConfig
         )
         return AzureChatOpenAI(  # Usar AzureChatOpenAI
             azure_deployment=azure_deployment,
-            api_key=api_key_secretstr,
+            api_key=api_key_v2_secret,
             azure_endpoint=azure_endpoint,
             api_version=api_version,
             temperature=temperature,
@@ -83,14 +84,14 @@ def create_llm_chat_model(provider_name: str, provider_config: LLMProviderConfig
             # **{k: v for k, v in additional_params.items() if k not in ["temperature", "azure_endpoint", "api_version"]}
         )
     elif provider_name == "Google Gemini":
-        if not api_key_value:
+        if not api_key_str_value:
             logger.warning("API Key não fornecida para Google Gemini. Chamadas à API falharão.")
         logger.info(
             f"Configurando Google Gemini: model={model_name_value}, temp={temperature}, max_output_tokens={max_tokens}"
         )
         return ChatGoogleGenerativeAI(
             model=model_name_value,
-            google_api_key=api_key_value,
+            google_api_key=api_key_str_value,
             temperature=temperature,
             max_output_tokens=max_tokens,  # Gemini usa max_output_tokens
             convert_system_message_to_human=True,  # Importante para alguns usos do Gemini com LangChain

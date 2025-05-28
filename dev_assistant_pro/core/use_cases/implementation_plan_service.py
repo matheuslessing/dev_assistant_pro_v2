@@ -44,7 +44,7 @@ class ImplementationPlanService:
             self._app_state.active_chat_session.development_plan if self._app_state.active_chat_session else None
         )
         if current_plan:
-            updated_plan = current_plan.model_copy(
+            updated_plan = current_plan.copy(
                 update={
                     "project_specification": project_specification,
                     "implementation_steps": [],  # Limpar passos antigos ao gerar novo plano para nova spec
@@ -89,7 +89,7 @@ class ImplementationPlanService:
             if isinstance(agent_output_dto.response_payload, dict):
                 # Esperamos um dict que possa ser validado como DevelopmentPlan
                 try:
-                    plan_from_agent = DevelopmentPlan.model_validate(agent_output_dto.response_payload)
+                    plan_from_agent = DevelopmentPlan.validate(agent_output_dto.response_payload)
                     # Atualizar o plano no AppState (o ManageChatSessionService faz isso)
                     self._chat_session_service.update_active_session_development_plan(plan_from_agent)
                     self._app_state.add_console_message(
@@ -173,7 +173,7 @@ class ImplementationPlanService:
             return
 
         # Trabalhar em uma cópia profunda do plano para modificar
-        plan_copy = active_session.development_plan.model_copy(deep=True)
+        plan_copy = active_session.development_plan.copy(deep=True)
         step_to_update = self._find_step_recursive(plan_copy.implementation_steps, step_id)
 
         if step_to_update:
@@ -199,7 +199,7 @@ class ImplementationPlanService:
         if not active_session or not active_session.development_plan:
             return
 
-        plan_copy = active_session.development_plan.model_copy(deep=True)
+        plan_copy = active_session.development_plan.copy(deep=True)
         step_to_update = self._find_step_recursive(plan_copy.implementation_steps, step_id)
 
         if step_to_update:
@@ -216,7 +216,7 @@ class ImplementationPlanService:
             self._app_state.add_console_message("Nenhum plano ativo para adicionar sub-passo.", "stderr")
             return
 
-        plan_copy = active_session.development_plan.model_copy(deep=True)
+        plan_copy = active_session.development_plan.copy(deep=True)
         parent_step = self._find_step_recursive(plan_copy.implementation_steps, parent_step_id)
 
         if parent_step:
@@ -246,7 +246,7 @@ class ImplementationPlanService:
             found_step = self._find_step_recursive(active_session.development_plan.implementation_steps, step_id)
             if found_step:
                 # Criar uma cópia para passar ao agente, não a referência direta do AppState
-                current_step_dto_for_agent = found_step.model_copy()
+                current_step_dto_for_agent = found_step.copy()
 
         if not current_step_dto_for_agent:
             # Se não encontrou o passo para pegar o status, criar um com status default
@@ -290,12 +290,12 @@ class ImplementationPlanService:
             if isinstance(agent_output_dto.response_payload, dict):
                 try:
                     # Esperamos um dict que seja o ImplementationStep refinado
-                    refined_step_dto = ImplementationStep.model_validate(agent_output_dto.response_payload)
+                    refined_step_dto = ImplementationStep.validate(agent_output_dto.response_payload)
 
                     # Atualizar o plano no AppState
                     active_session = self._app_state.active_chat_session
                     if active_session and active_session.development_plan:
-                        plan_copy = active_session.development_plan.model_copy(deep=True)
+                        plan_copy = active_session.development_plan.copy(deep=True)
                         if self._replace_step_recursive(plan_copy.implementation_steps, refined_step_dto):
                             self._chat_session_service.update_active_session_development_plan(plan_copy)
                             self._app_state.add_console_message(

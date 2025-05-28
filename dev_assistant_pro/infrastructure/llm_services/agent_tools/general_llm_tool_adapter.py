@@ -2,7 +2,7 @@
 import json
 import logging
 import re
-from typing import Any, Dict, List, Optional, Type, Union
+from typing import Any, Dict, List, Optional, Union
 
 from langchain_core.tools import BaseTool
 from pydantic.v1 import BaseModel, Field, ValidationError  # Adicionar ValidationError de pydantic.v1
@@ -31,7 +31,7 @@ class GeneralLLMToolAdapter(BaseTool):
         "ou refinar um passo de um plano (com 'is_refine_task_request'=True, 'task_to_refine_details_json', e 'plan_objective_for_refine'). "
         "Para chat geral ou geração de código dentro de um passo, o agente principal deve usar esta ferramenta sem as flags 'is_plan_request' ou 'is_refine_task_request'."
     )
-    args_schema: Type[BaseModel] = GeneralLLMInputSchema  # pydantic.v1.BaseModel
+    # args_schema: Type[BaseModel] = GeneralLLMInputSchema  # pydantic.v1.BaseModel
 
     llm_service: Any  # Usando Any como discutido anteriormente para Protocolos em BaseTool
     file_context_builder: Any  # Usando Any
@@ -113,9 +113,9 @@ class GeneralLLMToolAdapter(BaseTool):
         if is_refine_task_request and task_to_refine_details_json:
             try:
                 task_dict = json.loads(task_to_refine_details_json)
-                task_details_dto = ImplementationStep.model_validate(task_dict)  # Pydantic V2
+                # task_details_dto = ImplementationStep.validate(task_dict)  # Pydantic V2
                 # Se estiver usando Pydantic V1 para ImplementationStep:
-                # task_details_dto = ImplementationStep(**task_dict)
+                task_details_dto = ImplementationStep(**task_dict)
             except (json.JSONDecodeError, TypeError, ValidationError) as e:  # ValidationError do Pydantic
                 logger.error(f"Erro ao decodificar/validar task_to_refine_details_json: {e}")
                 return f"Erro de Formato: Formato inválido para task_to_refine_details_json: {e}"
