@@ -66,9 +66,14 @@ class UIManagerQt(QWidget):
 
         # Aba 1: Configurações e Comandos
         self.settings_tab_panel = SettingsPanelQt(app_state=self._app_state)  # SettingsPanelQt é um QTabWidget
-        self.actions_config_tabs.addTab(self.settings_tab_panel, "⚙️ Config/Cmd")
 
-        # Aba 2: Plano de Projeto
+        # O actions_config_tabs agora é o painel de abas principal do lado direito
+        self.actions_config_tabs = QTabWidget()
+        self.actions_config_tabs.addTab(
+            self.settings_tab_panel, "⚙️ Config/Cmd"
+        )  # Adiciona SettingsPanelQt como uma aba
+
+        # A aba "Plano Projeto" será adicionada aqui também
         self.plan_display_tab_panel = PlanDisplayPanelQt(app_state=self._app_state)
         self.actions_config_tabs.addTab(self.plan_display_tab_panel, "📋 Plano Projeto")
 

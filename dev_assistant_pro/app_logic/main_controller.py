@@ -157,6 +157,11 @@ class MainController:
         self._connect_ui_signals()
         self._connect_app_state_listeners()
 
+        if (
+            self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.get_settings_tab_panel()
+        ):  # get_settings_tab_panel() é o SettingsPanelQt
+            self.main_window.ui_manager.get_settings_tab_panel().load_command_runner_config({})
+
         current_app_config = self._app_state.application_config
         if (
             current_app_config
