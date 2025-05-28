@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime, timezone  # Usar timezone.utc
 from pathlib import Path  # Para caminhos de arquivo/diretório
-from typing import Any, Dict, List, Optional  # 'Any' pode ser usado com cautela para campos muito genéricos
+from typing import Any, Dict, List, Optional, Union  # 'Any' pode ser usado com cautela para campos muito genéricos
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
@@ -203,3 +203,33 @@ class CommandOutputEvent(BaseModel):  # MUDAR DE Protocol PARA BaseModel
         if value not in allowed_types:
             raise ValueError(f"Invalid CommandOutputEvent type: {value}. Allowed: {allowed_types}")
         return value
+
+
+class LLMPromptDetails(BaseModel):  # MUDAR DE Protocol PARA BaseModel
+    system_instruction_parts: List[str] = Field(default_factory=list)
+    file_context_section: str = ""
+    user_message_content: str
+    is_json_expected: bool = False  # Adicionado na última iteração
+
+
+class LLMResponse(BaseModel):  # MUDAR DE Protocol PARA BaseModel
+    content: str
+    is_error: bool = False
+    error_message: Optional[str] = None
+    # token_usage: Optional[Dict[str, int]] = None # Exemplo
+
+
+class AgentInput(BaseModel):  # MUDAR DE Protocol PARA BaseModel
+    user_message: str
+    intent: Optional[str] = None
+    intent_details: Optional[Dict[str, Any]] = None
+    # Adicionar outros campos se necessário para construir o AgentStateModel
+
+
+class AgentOutput(BaseModel):  # MUDAR DE Protocol PARA BaseModel
+    response_payload: Union[str, Dict[str, Any], Exception]
+
+    # Adicionar outros metadados da resposta do agente
+
+    class Config:
+        arbitrary_types_allowed = True  # Para permitir Exception no Union

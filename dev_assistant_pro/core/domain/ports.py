@@ -1,47 +1,18 @@
 # dev_assistant_pro/core/domain/ports.py
 from pathlib import Path
-from typing import Any, AsyncIterator, Dict, List, Optional, Protocol, Union
+from typing import AsyncIterator, List, Optional, Protocol
 
 # Importar os DTOs/Models definidos no Passo 0.2
 from .models import (
+    AgentInput,
+    AgentOutput,  # Renomeado de FileContextItemDTO para consistência
     ApplicationConfig,
     ChatSession,
     CommandOutputEvent,
-    FileContextItem,  # Renomeado de FileContextItemDTO para consistência
+    FileContextItem,
+    LLMPromptDetails,
+    LLMResponse,
 )
-
-# --- DTOs específicos para Portas/Interfaces (se necessário) ---
-# Estes podem ser definidos aqui ou em models.py se forem mais genéricos
-
-
-class LLMPromptDetails(Protocol):  # Exemplo de DTO para ILLMService
-    system_instruction_parts: List[str]
-    file_context_section: str
-    user_message_content: str
-    # Adicionar outros campos que o LLMService precise para construir o prompt
-    # ex: is_json_expected: bool
-
-
-class LLMResponse(Protocol):  # Exemplo de DTO para ILLMService
-    content: str
-    is_error: bool
-    error_message: Optional[str]
-    # Adicionar outros campos da resposta do LLM, como token usage, etc.
-
-
-class AgentInput(Protocol):  # Exemplo de DTO para IAgentService
-    user_message: str
-    intent: Optional[str] = None
-    intent_details: Optional[Dict[str, Any]] = None
-    # Outros campos necessários para o AgentStateModel
-
-
-class AgentOutput(Protocol):  # Exemplo de DTO para IAgentService
-    response_payload: Union[str, Dict[str, Any], Exception]  # Usar Union para tipos de resposta
-    # Adicionar outros metadados da resposta do agente
-
-
-# --- Interfaces de Repositório ---
 
 
 class IApplicationConfigRepository(Protocol):

@@ -1,0 +1,31 @@
+{
+  "Verificar Versão do Python": {
+    "cmd": ["python", "--version"],
+    "param": false,
+    "description": "Exibe a versão do Python instalada."
+  },
+  "Listar Arquivos (Atual)": {
+    "cmd_windows": ["dir"],
+    "cmd_posix": ["ls", "-la"],
+    "param": false,
+    "description": "Lista arquivos e pastas no diretório atual."
+  },
+  "Git Status": {
+    "cmd": ["git", "status"],
+    "param": false,
+    "requires_git": true,
+    "description": "Mostra o status do repositório Git."
+  },
+  "Instalar Pacote Pip": {
+    "cmd": ["pip", "install"],
+    "param": true,
+    "placeholder": "nome_do_pacote",
+    "description": "Instala um pacote Python usando pip."
+  },
+  "Criar Ambiente Virtual Python": {
+    "cmd": ["python", "-m", "venv"],
+    "param": true,
+    "placeholder": "nome_da_pasta_venv (ex: venv)",
+    "description": "Cria um novo ambiente virtual Python."
+  }
+}
