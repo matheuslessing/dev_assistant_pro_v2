@@ -12,8 +12,6 @@ from dev_assistant_pro.core.domain.models import (  # <--- ADICIONAR Application
     LLMProviderConfig,
 )
 
-from .command_runner_panel_qt import CommandRunnerPanelQt
-
 # Importar os sub-painéis
 from .llm_config_panel_qt import LLMConfigPanelQt
 
@@ -29,10 +27,10 @@ class SettingsPanelQt(QTabWidget):
         self.llm_config_panel = LLMConfigPanelQt(app_state=self._app_state, parent=self)
         self.addTab(self.llm_config_panel, "⚙️ Config. LLM")
 
-        self.command_runner_panel = CommandRunnerPanelQt(
-            app_state=self._app_state, parent=self
-        )  # app_state pode ser útil aqui também
-        self.addTab(self.command_runner_panel, "▶️ Executar Cmd")
+        # self.command_runner_panel = CommandRunnerPanelQt(
+        #     app_state=self._app_state, parent=self
+        # )  # app_state pode ser útil aqui também
+        # self.addTab(self.command_runner_panel, "▶️ Executar Cmd")
 
     def load_command_runner_config(self, commands_map: Dict[str, Dict[str, Any]]):
         if hasattr(self, "command_runner_panel") and self.command_runner_panel:

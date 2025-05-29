@@ -35,6 +35,65 @@ class GraphAgentState(TypedDict):  # Usar TypedDict para o estado do grafo LangG
     agent_data: AgentStateModel
 
 
+def _map_llm_step_keys_to_dto_keys(llm_step_dict: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(llm_step_dict, dict):  # Segurança
+        return llm_step_dict
+
+    key_map = {
+        "ID": "id",
+        "ID do Passo": "id",
+        "Id": "id",
+        "Título": "title",
+        "Title": "title",
+        "Descrição": "description",
+        "Description": "description",
+        "Status": "status",
+        "SubPassos": "sub_steps",
+        "Sub-passos": "sub_steps",
+        "sub_steps": "sub_steps",
+        # Manter sub_steps se já estiver correto
+        "NotasAgente": "agent_notes",
+        "AgentNotes": "agent_notes",
+        "agent_notes": "agent_notes",
+    }
+
+    mapped_data: Dict[str, Any] = {}
+    for llm_key, dto_key in key_map.items():
+        if llm_key in llm_step_dict:
+            mapped_data[dto_key] = llm_step_dict[llm_key]
+        # Se a chave dto_key já existir (ex: "id" em vez de "ID"), manter
+        elif dto_key in llm_step_dict and dto_key not in mapped_data:
+            mapped_data[dto_key] = llm_step_dict[dto_key]
+
+    # Garantir que os campos essenciais que não foram mapeados diretamente (porque a LLM usou o nome correto)
+    # sejam incluídos se já estiverem presentes com o nome correto.
+    for core_key in ["id", "title", "description", "status", "agent_notes"]:
+        if core_key in llm_step_dict and core_key not in mapped_data:
+            mapped_data[core_key] = llm_step_dict[core_key]
+
+    # Lidar com sub_steps recursivamente
+    # Tentar várias chaves possíveis para sub_steps
+    sub_steps_llm = None
+    for sub_key in ["sub_steps", "SubPassos", "Sub-passos"]:
+        if sub_key in llm_step_dict:
+            sub_steps_llm = llm_step_dict[sub_key]
+            break
+
+    if isinstance(sub_steps_llm, list):
+        mapped_data["sub_steps"] = [
+            _map_llm_step_keys_to_dto_keys(sub) for sub in sub_steps_llm if isinstance(sub, dict)
+        ]
+    elif "sub_steps" not in mapped_data:  # Garantir que sub_steps exista, mesmo que vazio
+        mapped_data["sub_steps"] = []
+
+    # Adicionar quaisquer outras chaves que não foram mapeadas mas podem ser válidas (cuidado com isso)
+    # for key, value in llm_step_dict.items():
+    #     if key not in mapped_data and key not in key_map and key not in key_map.values():
+    #         mapped_data[key] = value
+
+    return mapped_data
+
+
 class LangGraphAgentAdapter(IAgentService):
     def __init__(
         self,
@@ -218,24 +277,27 @@ class LangGraphAgentAdapter(IAgentService):
             }
 
     def _parse_graph_final_output(self, final_graph_state: GraphAgentState) -> AgentOutput:
-        # ... (conteúdo da função _parse_graph_final_output como na resposta anterior) ...
-        # ... (garantir que ela retorne AgentOutput(response_payload=...) ) ...
+        logger.debug(
+            f"LangGraphAgentAdapter: Analisando {len(final_graph_state.get('messages', []))} mensagens para resposta final."
+        )
         messages_history = final_graph_state.get("messages", [])
+        agent_data_dto = final_graph_state.get("agent_data")  # Obter o AgentStateModel
+
         if not messages_history:
-            return AgentOutput(
-                response_payload=Exception("Erro do Agente: Histórico de mensagens vazio no estado final.")
-            )
+            return AgentOutput(response_payload=Exception("Erro do Agente: Histórico de mensagens vazio."))
 
         last_msg_obj = messages_history[-1]
 
         if isinstance(last_msg_obj, AIMessage) and last_msg_obj.additional_kwargs.get("is_error"):
-            logger.error(f"Erro explícito na última AIMessage do grafo: {last_msg_obj.content}")
             return AgentOutput(response_payload=Exception(f"Erro do Agente: {last_msg_obj.content}"))
 
+        # Caso 2: Resultado de uma ferramenta (GeneralLLMTool) - ESTE É O FLUXO IDEAL
         if len(messages_history) >= 2:
+            # ... (lógica para extrair de ToolMessage como antes) ...
+            # ... se tool_content["refined_step_data"] for encontrado, retorne AgentOutput(response_payload=tool_content["refined_step_data"]) ...
+            # ... se tool_content for plano, retorne AgentOutput(response_payload=tool_content ou parsed_json_from_tool) ...
             ai_confirm_msg = messages_history[-1]
             tool_msg = messages_history[-2]
-
             if (
                 isinstance(ai_confirm_msg, AIMessage)
                 and not ai_confirm_msg.tool_calls
@@ -243,62 +305,118 @@ class LangGraphAgentAdapter(IAgentService):
                 and tool_msg.name == "general_llm_call"
             ):
                 tool_content = tool_msg.content
-                ai_confirm_content_str = ""
-                if isinstance(ai_confirm_msg.content, str):
-                    ai_confirm_content_str = ai_confirm_msg.content
-                elif isinstance(ai_confirm_msg.content, list):
-                    for part in ai_confirm_msg.content:
-                        if isinstance(part, str):
-                            ai_confirm_content_str += part
-                        elif isinstance(part, dict) and part.get("type") == "text":
-                            ai_confirm_content_str += part.get("text", "")
-
                 is_generic_confirm = (
-                    not ai_confirm_content_str
-                    or len(ai_confirm_content_str.strip()) < 40
-                    or any(
-                        p in ai_confirm_content_str.lower()
-                        for p in ["aqui está", "feito", "ok", "plano gerado", "passo refinado"]
-                    )
+                    not ai_confirm_msg.content
+                    or len(str(ai_confirm_msg.content).strip()) < 40
+                    or any(p in str(ai_confirm_msg.content).lower() for p in ["aqui está", "feito", "ok"])
                 )
-
                 if is_generic_confirm:
                     if isinstance(tool_content, dict):
                         if "refined_step_data" in tool_content and isinstance(tool_content["refined_step_data"], dict):
+                            logger.info("Parse: Retornando PASSO REFINADO (dict) da ToolMessage (general_llm_call).")
                             return AgentOutput(response_payload=tool_content["refined_step_data"])
                         elif "implementation_steps" in tool_content and "project_specification" in tool_content:
+                            logger.info("Parse: Retornando PLANO (dict) da ToolMessage (general_llm_call).")
                             return AgentOutput(response_payload=tool_content)
-                        return AgentOutput(response_payload=tool_content)
-                    elif isinstance(tool_content, str):
-                        return AgentOutput(response_payload=tool_content)
+                    elif isinstance(tool_content, str):  # Se a ferramenta retornou string JSON
+                        try:
+                            parsed_json_from_tool = json.loads(tool_content)
+                            if isinstance(parsed_json_from_tool, dict):
+                                if "refined_step_data" in parsed_json_from_tool and isinstance(
+                                    parsed_json_from_tool["refined_step_data"], dict
+                                ):
+                                    return AgentOutput(response_payload=parsed_json_from_tool["refined_step_data"])
+                                if (
+                                    "implementation_steps" in parsed_json_from_tool
+                                    and "project_specification" in parsed_json_from_tool
+                                ):
+                                    return AgentOutput(response_payload=parsed_json_from_tool)
+                        except json.JSONDecodeError:
+                            pass  # Cai para o próximo bloco
 
+        # Caso 3: Resposta direta da LLM principal (última AIMessage sem tool_calls)
         if isinstance(last_msg_obj, AIMessage) and not last_msg_obj.tool_calls:
             final_content_from_ai = last_msg_obj.content
+            logger.info(
+                f"Parse: Usando conteúdo da última AIMessage (não-ferramenta): '{str(final_content_from_ai)[:100]}...'"
+            )
+
             if isinstance(final_content_from_ai, str):
                 extracted_json_str = GeneralLLMToolAdapter._extract_json_block_from_llm_output(final_content_from_ai)
                 if extracted_json_str:
                     try:
-                        parsed_data = json.loads(extracted_json_str)
-                        if isinstance(parsed_data, dict):
-                            if "refined_step_data" in parsed_data and isinstance(
-                                parsed_data["refined_step_data"], dict
+                        parsed_data_from_ai_str = json.loads(extracted_json_str)
+                        if isinstance(parsed_data_from_ai_str, dict):
+                            # É um refinamento de passo e a LLM principal gerou o wrapper?
+                            if (
+                                agent_data_dto
+                                and agent_data_dto.is_step_refinement_request
+                                and "refined_step_data" in parsed_data_from_ai_str
+                                and isinstance(parsed_data_from_ai_str["refined_step_data"], dict)
                             ):
-                                return AgentOutput(response_payload=parsed_data["refined_step_data"])
-                            if "implementation_steps" in parsed_data and "project_specification" in parsed_data:
-                                return AgentOutput(response_payload=parsed_data)
-                            return AgentOutput(response_payload=parsed_data)
-                        return AgentOutput(response_payload=parsed_data)
+                                logger.info(
+                                    "Parse: LLM Principal retornou wrapper refined_step_data. Mapeando chaves..."
+                                )
+                                mapped_step_dict = _map_llm_step_keys_to_dto_keys(
+                                    parsed_data_from_ai_str["refined_step_data"]
+                                )
+                                return AgentOutput(response_payload=mapped_step_dict)
+
+                            # É uma geração de plano e a LLM principal gerou o plano?
+                            elif (
+                                agent_data_dto
+                                and agent_data_dto.is_plan_generation_request
+                                and "implementation_steps" in parsed_data_from_ai_str
+                                and "project_specification" in parsed_data_from_ai_str
+                            ):
+                                logger.info("Parse: LLM Principal retornou plano. Mapeando chaves dos passos...")
+                                # Mapear chaves para cada passo e sub-passo no plano
+                                plan_data_mapped = {
+                                    "project_specification": parsed_data_from_ai_str["project_specification"]
+                                }
+                                mapped_steps = []
+                                for step_llm in parsed_data_from_ai_str.get("implementation_steps", []):
+                                    if isinstance(step_llm, dict):
+                                        mapped_steps.append(_map_llm_step_keys_to_dto_keys(step_llm))
+                                plan_data_mapped["implementation_steps"] = mapped_steps
+                                return AgentOutput(response_payload=plan_data_mapped)
+
+                            logger.warning(
+                                f"Parse: JSON da AIMessage não é plano/passo esperado: {str(parsed_data_from_ai_str)[:100]}"
+                            )
+                            return AgentOutput(response_payload=parsed_data_from_ai_str)  # Retorna o dict como está
+                        else:  # JSON parseado não é dict
+                            return AgentOutput(response_payload=parsed_data_from_ai_str)
                     except json.JSONDecodeError:
-                        return AgentOutput(response_payload=final_content_from_ai)
+                        return AgentOutput(response_payload=final_content_from_ai)  # Retorna string original
+                else:  # Não é JSON claro
+                    return AgentOutput(response_payload=final_content_from_ai)
+            elif isinstance(final_content_from_ai, dict):  # Se o content já for dict
+                # Aplicar mapeamento se for refinamento de passo
+                if agent_data_dto and agent_data_dto.is_step_refinement_request:
+                    logger.info("Parse: AIMessage final era dict (refinamento). Mapeando chaves...")
+                    # Assumir que este dict é o conteúdo de refined_step_data
+                    mapped_step_dict = _map_llm_step_keys_to_dto_keys(final_content_from_ai)
+                    return AgentOutput(response_payload=mapped_step_dict)
+                # Aplicar mapeamento se for geração de plano
+                elif agent_data_dto and agent_data_dto.is_plan_generation_request:
+                    logger.info("Parse: AIMessage final era dict (plano). Mapeando chaves...")
+                    plan_data_mapped = {"project_specification": final_content_from_ai.get("project_specification", "")}
+                    mapped_steps = []
+                    for step_llm in final_content_from_ai.get("implementation_steps", []):
+                        if isinstance(step_llm, dict):
+                            mapped_steps.append(_map_llm_step_keys_to_dto_keys(step_llm))
+                    plan_data_mapped["implementation_steps"] = mapped_steps
+                    return AgentOutput(response_payload=plan_data_mapped)
+
                 return AgentOutput(response_payload=final_content_from_ai)
-            elif isinstance(final_content_from_ai, dict):
-                return AgentOutput(response_payload=final_content_from_ai)
+
             return AgentOutput(response_payload=str(final_content_from_ai))
 
+        # ... (fallback para ToolMessage e erro final como antes) ...
         if isinstance(last_msg_obj, ToolMessage):
             return AgentOutput(response_payload=str(last_msg_obj.content))
-
-        return AgentOutput(response_payload=Exception("Erro do Agente: Resposta final não pôde ser determinada."))
+        return AgentOutput(response_payload=Exception("Erro: Resposta final não determinada."))
 
     async def invoke_agent(self, agent_input_dto: AgentInput) -> AgentOutput:
         logger.debug(

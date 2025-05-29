@@ -108,23 +108,24 @@ class GeneralLLMToolAdapter(BaseTool):
                 f"O usuário quer refinar/detalhar o seguinte passo (ID original: {step_id}):\n"
                 f"  Título Atual: '{step_title}'\n"
                 f"  Descrição Atual: '{step_desc}'\n"
-                f"  Status Atual: '{step_status}'\n"  # Informar o status atual
+                f"  Status Atual: '{step_status}'\n"
                 f"Contexto Geral (Especificação do Projeto): '{spec_context[:200]}...'\n"
                 "A mensagem do usuário (abaixo) conterá instruções específicas para este refinamento.\n"
                 "Sua tarefa é fornecer uma versão ATUALIZADA e MAIS DETALHADA deste passo. Você pode expandir a 'description' ou adicionar/modificar 'sub_steps'.\n"
                 "Sua resposta DEVE ser um ÚNICO objeto JSON bem formado e NADA MAIS, contendo uma chave 'refined_step_data'.\n"
                 "O valor de 'refined_step_data' deve ser o objeto COMPLETO do passo atualizado, usando ESTRITAMENTE os seguintes nomes de campo em minúsculas e em inglês:\n"
-                "  - 'id': O ID original do passo (DEVE ser '{step_id}').\n"
-                "  - 'title': O título do passo (pode ser o mesmo ou ligeiramente ajustado para refletir o refinamento).\n"
-                "  - 'description': A nova descrição detalhada e refinada.\n"
-                "  - 'status': O status original do passo (DEVE ser '{step_status}').\n"  # Manter o status original
-                "  - 'sub_steps': Uma lista (pode ser vazia) de objetos de sub-passo (cada com 'id', 'title', 'description', 'status').\n"
+                "  - 'id': string, O ID original do passo (DEVE ser '{step_id}').\n"  # Reforçar que é string
+                "  - 'title': string, O título do passo (pode ser o mesmo ou ligeiramente ajustado).\n"
+                "  - 'description': string, A nova descrição detalhada e refinada.\n"
+                "  - 'status': string, O status original do passo (DEVE ser '{step_status}').\n"
+                "  - 'sub_steps': uma lista (PODE SER VAZIA) de objetos de sub-passo. Cada sub-passo DEVE ter 'id' (string), 'title' (string), 'description' (string), 'status' (string, ex: 'pendente').\n"  # Especificar campos para sub_steps
+                "  - 'agent_notes': string (opcional), notas adicionais do agente sobre o passo.\n"  # Adicionar agent_notes se você quiser que a LLM o preencha
                 "Exemplo de formato para 'refined_step_data':\n"
                 '{"id": "'
                 + step_id
                 + '", "title": "Título Ajustado", "description": "Nova descrição detalhada...", "status": "'
                 + step_status
-                + '", "sub_steps": [{"id": "s1.1", "title": "Sub-título Exemplo", "description": "Descrição do sub-passo...", "status": "pendente", "sub_steps": []}]}'
+                + '", "sub_steps": [{"id": "s1.1", "title": "Sub-título Exemplo", "description": "Descrição do sub-passo...", "status": "pendente", "sub_steps": []}], "agent_notes": "Nota opcional."}'
             )
             is_json_response_expected = True
         else:  # Chat geral ou geração de código dentro de um passo de execução

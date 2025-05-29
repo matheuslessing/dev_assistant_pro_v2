@@ -36,6 +36,9 @@ from dev_assistant_pro.core.domain.models import ChatSession, DevelopmentPlan, I
 
 logger = logging.getLogger("DevAssistantApp.UI.Panel")
 
+STEP_ID_ROLE = Qt.ItemDataRole.UserRole  # Já usado para ID
+STEP_DTO_ROLE = Qt.ItemDataRole.UserRole + 1  # Já usado para DTO completo
+
 
 class PlanDisplayPanelQt(QWidget):
     def __init__(self, app_state: Optional[AppState] = None, parent: Optional[QWidget] = None):
@@ -119,6 +122,51 @@ class PlanDisplayPanelQt(QWidget):
         main_layout.addWidget(plan_steps_group, 1)
         self.setLayout(main_layout)
 
+    def find_item_by_step_id(
+        self, step_id: str, parent_item: Optional[QStandardItem] = None
+    ) -> Optional[QStandardItem]:
+        """Busca recursivamente um QStandardItem na árvore pelo ID do passo armazenado."""
+        if parent_item is None:
+            parent_item = self.steps_tree_model.invisibleRootItem()
+
+        for row in range(parent_item.rowCount()):
+            # O item que armazena o ID e o DTO é o da primeira coluna (título)
+            title_item = parent_item.child(row, 0)
+            if title_item:
+                item_step_id = title_item.data(STEP_ID_ROLE)
+                if item_step_id == step_id:
+                    return title_item  # Retorna o item da coluna do título
+
+                # Buscar em sub-itens
+                found_in_child = self.find_item_by_step_id(step_id, title_item)
+                if found_in_child:
+                    return found_in_child
+        return None
+
+    def update_step_in_tree(self, updated_step_dto: ImplementationStep) -> None:
+        """Atualiza um passo existente na árvore com os dados do DTO."""
+        logger.debug(f"Atualizando passo '{updated_step_dto.id}' na árvore.")
+        title_item = self.find_item_by_step_id(updated_step_dto.id)
+
+        if title_item:
+            # Atualizar dados do item
+            title_item.setText(updated_step_dto.title)
+            title_item.setData(updated_step_dto, STEP_DTO_ROLE)  # Atualizar o DTO armazenado
+
+            # Atualizar item de status (coluna 1)
+            status_item_index = title_item.index().siblingAtColumn(1)
+            status_item = self.steps_tree_model.itemFromIndex(status_item_index)
+            if status_item:
+                status_text = updated_step_dto.status.replace("_", " ").capitalize()
+                status_item.setText(status_text)
+                self._apply_status_style(status_item, updated_step_dto.status)
+
+            logger.info(f"Passo '{updated_step_dto.id}' atualizado na árvore.")
+        else:
+            logger.warning(
+                f"Não foi possível encontrar o item para o passo ID '{updated_step_dto.id}' na árvore para atualização."
+            )
+
     def _connect_signals_slots(self) -> None:
         self.btn_edit_specification.clicked.connect(self._handle_edit_specification)
         self.steps_tree_view.customContextMenuRequested.connect(self._show_step_context_menu)
@@ -134,22 +182,14 @@ class PlanDisplayPanelQt(QWidget):
     def _populate_steps_tree_model(self, steps: List[ImplementationStep], parent_qt_item: QStandardItem) -> None:
         for step_dto in steps:
             title_item = QStandardItem(step_dto.title)
-            title_item.setData(step_dto.id, Qt.ItemDataRole.UserRole)
-            title_item.setData(step_dto, Qt.ItemDataRole.UserRole + 1)
+            title_item.setData(step_dto.id, STEP_ID_ROLE)
+            title_item.setData(step_dto, STEP_DTO_ROLE)
             title_item.setEditable(False)
 
-            status_text = step_dto.status.replace("_", " ").capitalize()  # Formatar status para exibição
+            status_text = step_dto.status.replace("_", " ").capitalize()
             status_item = QStandardItem(status_text)
             status_item.setEditable(False)
-
-            # Aplicar cor ao status_item
-            if step_dto.status == "concluído":
-                status_item.setForeground(QBrush(QColorConstants.Green))
-            elif step_dto.status == "bloqueado":
-                status_item.setForeground(QBrush(QColorConstants.Red))
-            elif step_dto.status == "em progresso":
-                status_item.setForeground(QBrush(QColorConstants.Blue))
-            # else: pendente (cor padrão)
+            self._apply_status_style(status_item, step_dto.status)  # Aplicar estilo
 
             id_item = QStandardItem(step_dto.id)
             id_item.setEditable(False)
@@ -211,10 +251,9 @@ class PlanDisplayPanelQt(QWidget):
 
     def _handle_edit_specification(self) -> None:
         logger.debug("Botão 'Definir/Editar Especificação' clicado.")
-        current_spec_from_state = self._current_project_specification  # Usar o valor já armazenado
+        current_spec_from_state = self._current_project_specification
         if current_spec_from_state == "Nenhuma especificação definida. Clique no botão para começar.":
-            current_spec_from_state = ""  # Passar string vazia para o diálogo se for o placeholder
-
+            current_spec_from_state = ""
         app_signals.edit_specification_requested.send(self, current_specification=current_spec_from_state)
 
     @QtSlot(object)  # Payload é ChatSession ou None
@@ -349,6 +388,16 @@ class PlanDisplayPanelQt(QWidget):
         # A atualização de estilo é feita ao popular ou quando o status muda (TODO)
         pass
 
-    # def _update_tree_view_item_styles(self) -> None:
-    #     self.steps_tree_view.viewport().update()
-    #     pass
+    def _apply_status_style(self, status_item: QStandardItem, status_str: str) -> None:
+        """Aplica estilo ao item de status com base na string de status."""
+        status_item.setForeground(QBrush(QColorConstants.Black))  # Reset para default
+        status_item.setFont(self.steps_tree_view.font())  # Reset para default
+
+        if status_str == "concluído":
+            status_item.setForeground(QBrush(QColorConstants.DarkGreen))
+            # status_item.setFont(QFont(self.steps_tree_view.font().family(), -1, QFont.Weight.Bold))
+        elif status_str == "bloqueado":
+            status_item.setForeground(QBrush(QColorConstants.Red))
+        elif status_str == "em progresso":
+            status_item.setForeground(QBrush(QColorConstants.Blue))
+        # "pendente" usa a cor padrão
