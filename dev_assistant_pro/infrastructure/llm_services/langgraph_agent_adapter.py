@@ -133,14 +133,27 @@ class LangGraphAgentAdapter(IAgentService):
 
     def _prepare_graph_initial_state(self, agent_input_dto: AgentInput) -> GraphAgentState:
         file_context_items_for_graph_state: List[FileContextItem] = []
+        # self._app_state_ref_for_context é o AppState
         active_session = self._app_state_ref_for_context.active_chat_session
+
         if active_session and active_session.context_file_paths:
             logger.debug(f"Preparando contexto de arquivos para o agente: {active_session.context_file_paths}")
-            items, warnings = self._file_context_builder.build_context_from_paths(active_session.context_file_paths)
+
+            items, warning_messages_from_builder = self._file_context_builder.build_context_from_paths(
+                active_session.context_file_paths
+            )
             file_context_items_for_graph_state = items
-            if warnings:
-                for warning_msg in warnings:
+
+            if warning_messages_from_builder:
+                for warning_msg in warning_messages_from_builder:
                     logger.warning(f"FileContextBuilder warning for agent context: {warning_msg}")
+                    # Adicionar aviso ao console da UI via AppState
+                    # self._app_state_ref_for_context é o AppState
+                    self._app_state_ref_for_context.add_console_message(
+                        text=warning_msg, tag="stderr"
+                    )  # Usar stderr para avisos
+
+            logger.debug(f"Contexto de arquivos construído: {len(file_context_items_for_graph_state)} itens.")
         else:
             logger.debug("Nenhum arquivo de contexto na sessão ativa para o agente.")
 
@@ -152,16 +165,15 @@ class LangGraphAgentAdapter(IAgentService):
             step_dict = agent_input_dto.intent_details.get("current_step_details")
             if step_dict and isinstance(step_dict, dict):
                 try:
-                    # Map keys before validation if necessary, or assume they are correct from service layer
                     mapped_step_dict = _map_llm_step_keys_to_dto_keys(step_dict)
-                    current_step_from_input = ImplementationStep.parse_obj(mapped_step_dict)  # Pydantic V1
+                    current_step_from_input = ImplementationStep.parse_obj(mapped_step_dict)
                 except Exception as e_val:
                     logger.warning(
                         f"Não foi possível validar current_step_details do input: {e_val}. Detalhes: {step_dict}"
                     )
 
         agent_data_payload = AgentStateModel(
-            messages=[],  # Langchain messages are added later
+            messages=[],
             context_files_data=file_context_items_for_graph_state,
             is_plan_generation_request=(agent_input_dto.intent == "generate_implementation_plan"),
             is_step_refinement_request=(agent_input_dto.intent == "refine_implementation_step"),
