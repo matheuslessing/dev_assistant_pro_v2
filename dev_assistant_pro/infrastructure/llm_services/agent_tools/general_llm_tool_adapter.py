@@ -40,13 +40,13 @@ class GeneralLLMToolAdapter(BaseTool):
         "ou refinar um passo de um plano (com 'is_refine_task_request'=True, 'task_to_refine_details_json', e 'plan_objective_for_refine'). "
         "Para chat geral ou geração de código dentro de um passo, o agente principal deve usar esta ferramenta sem as flags 'is_plan_request' ou 'is_refine_task_request'."
     )
-    args_schema: Type[BaseModel] = GeneralLLMInputSchema  # Pydantic V1 BaseModel
+    args_schema: Type[BaseModel] = GeneralLLMInputSchema  # type: ignore[assignment]
 
     llm_service: Any  # Deveria ser ILLMService
     file_context_builder: Any  # Deveria ser IFileContextBuilder
 
     class Config:
-        arbitrary_types_allowed = True  # Configuração do Pydantic V1
+        arbitrary_types_allowed = True  # type: ignore[assignment]
 
     @staticmethod
     def _extract_json_block_from_llm_output(text: str) -> Optional[str]:

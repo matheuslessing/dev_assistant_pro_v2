@@ -38,7 +38,7 @@ class CommandExecutionToolAdapter(BaseTool):
         "Se o comando específico identificado pela 'command_key' requer um parâmetro, você DEVE fornecê-lo através do campo 'parameter'. "
         "Opcionalmente, você pode sugerir um 'working_directory' para a execução do comando."
     )
-    args_schema: Type[BaseModel] = CommandInputSchema  # Pydantic V1
+    args_schema: Type[BaseModel] = CommandInputSchema  # type: ignore[assignment]
 
     command_executor: ICommandExecutor  # Interface injetada
     allowed_commands_map: Dict[str, Dict[str, Any]]

@@ -2,6 +2,7 @@
 import json  # Adicionado
 import logging
 from pathlib import Path  # Adicionado
+from typing import Any, Dict, cast
 
 from dependency_injector import containers, providers
 from sqlalchemy import Engine, create_engine
@@ -45,15 +46,19 @@ class ConfigContainer(containers.DeclarativeContainer):
 
     db_url = providers.Object("sqlite:///./dev_assistant_pro_v2.db")
 
+    @staticmethod
     @providers.Singleton
-    def allowed_commands_map() -> dict:
+    def allowed_commands_map() -> Dict[str, Dict[str, Any]]:
         # Assume-se que containers.py está em dev_assistant_pro/app_logic/
         # e allowed_commands.json está em dev_assistant_pro/ (ao lado de __main__.py)
         file_path = Path(__file__).parent.parent / "allowed_commands.json"
         try:
             with open(file_path, encoding="utf-8") as f:
                 logger.info(f"Carregando allowed_commands.json de {file_path}")
-                return json.load(f)
+                loaded_data = json.load(f)
+                # Usar cast para assegurar ao MyPy que o tipo é o que esperamos
+                data = cast(Dict[str, Dict[str, Any]], loaded_data)
+                return data
         except FileNotFoundError:
             logger.error(f"Arquivo allowed_commands.json NÃO ENCONTRADO em {file_path}. Usando mapa vazio.")
             # Tentar um caminho alternativo comum se o CWD for a raiz do projeto
@@ -61,7 +66,10 @@ class ConfigContainer(containers.DeclarativeContainer):
             try:
                 with open(alt_file_path, encoding="utf-8") as f:
                     logger.info(f"Carregando allowed_commands.json de {alt_file_path} (alternativo)")
-                    return json.load(f)
+                    loaded_data = json.load(f)
+                    # Usar cast para assegurar ao MyPy que o tipo é o que esperamos
+                    data = cast(Dict[str, Dict[str, Any]], loaded_data)
+                    return data
             except Exception as e_alt:
                 logger.error(
                     f"Falha ao carregar allowed_commands.json de {alt_file_path}: {e_alt}", exc_info=False

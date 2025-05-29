@@ -1,6 +1,6 @@
 # dev_assistant_pro/core/domain/ports.py
 from pathlib import Path
-from typing import AsyncIterator, List, Optional, Protocol, runtime_checkable
+from typing import AsyncIterator, List, Optional, Protocol, Tuple, runtime_checkable
 
 # Importar os DTOs/Models definidos no Passo 0.2
 from .models import (
@@ -74,10 +74,10 @@ class ILLMService(Protocol):
 
 @runtime_checkable
 class IFileContextBuilder(Protocol):
-    def build_context_from_paths(self, paths: List[Path]) -> List[FileContextItem]:  # Retorna lista de DTOs
+    def build_context_from_paths(self, paths: List[Path]) -> Tuple[List[FileContextItem], List[str]]:  # Modificado
         """
         Constrói o contexto a partir de uma lista de caminhos de arquivo/pasta.
-        Retorna uma lista de FileContextItem (DTOs).
+        Retorna uma tupla contendo a lista de FileContextItem (DTOs) e uma lista de mensagens de aviso.
         """
         ...
 

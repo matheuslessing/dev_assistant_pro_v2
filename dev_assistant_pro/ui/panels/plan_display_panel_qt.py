@@ -126,18 +126,24 @@ class PlanDisplayPanelQt(QWidget):
         self, step_id: str, parent_item: Optional[QStandardItem] = None
     ) -> Optional[QStandardItem]:
         """Busca recursivamente um QStandardItem na árvore pelo ID do passo armazenado."""
-        if parent_item is None:
-            parent_item = self.steps_tree_model.invisibleRootItem()
+        effective_parent_item = parent_item
+        if effective_parent_item is None:
+            effective_parent_item = self.steps_tree_model.invisibleRootItem()
 
-        for row in range(parent_item.rowCount()):
+        # Adicionar esta checagem
+        if effective_parent_item is None:  # Embora invisibleRootItem() não deva retornar None
+            return None
+
+        for row in range(effective_parent_item.rowCount()):
             # O item que armazena o ID e o DTO é o da primeira coluna (título)
-            title_item = parent_item.child(row, 0)
-            if title_item:
+            title_item = effective_parent_item.child(row, 0)  # title_item pode ser None
+            if title_item:  # Checar se title_item não é None
                 item_step_id = title_item.data(STEP_ID_ROLE)
                 if item_step_id == step_id:
                     return title_item  # Retorna o item da coluna do título
 
                 # Buscar em sub-itens
+                # title_item (que se torna parent_item na chamada recursiva) aqui é garantido como não-None
                 found_in_child = self.find_item_by_step_id(step_id, title_item)
                 if found_in_child:
                     return found_in_child

@@ -25,7 +25,7 @@ class CommandExecutionToolAdapter(BaseTool):
         "Use para tarefas como verificar versões, listar arquivos, ou gerenciar pacotes. "
         "Forneça a 'command_key' exata. Se o comando requer um 'parameter', forneça-o."
     )
-    args_schema: Type[BaseModel] = CommandInputSchema
+    args_schema: Type[BaseModel] = CommandInputSchema  # type: ignore[assignment]
 
     command_executor: ICommandExecutor  # Interface injetada
     allowed_commands_map: Dict[str, Dict[str, Any]]  # Mapa de comandos permitidos

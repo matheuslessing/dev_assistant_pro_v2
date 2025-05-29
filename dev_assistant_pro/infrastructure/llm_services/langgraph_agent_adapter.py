@@ -136,10 +136,11 @@ class LangGraphAgentAdapter(IAgentService):
         active_session = self._app_state_ref_for_context.active_chat_session
         if active_session and active_session.context_file_paths:
             logger.debug(f"Preparando contexto de arquivos para o agente: {active_session.context_file_paths}")
-            file_context_items_for_graph_state = self._file_context_builder.build_context_from_paths(
-                active_session.context_file_paths
-            )
-            logger.debug(f"Contexto de arquivos construído: {len(file_context_items_for_graph_state)} itens.")
+            items, warnings = self._file_context_builder.build_context_from_paths(active_session.context_file_paths)
+            file_context_items_for_graph_state = items
+            if warnings:
+                for warning_msg in warnings:
+                    logger.warning(f"FileContextBuilder warning for agent context: {warning_msg}")
         else:
             logger.debug("Nenhum arquivo de contexto na sessão ativa para o agente.")
 
@@ -463,15 +464,15 @@ class LangGraphAgentAdapter(IAgentService):
 
             # Se o grafo LangGraph for totalmente compatível com async (ainvoke)
             if hasattr(self.graph, "ainvoke"):
-                final_graph_output_any = await self.graph.ainvoke(initial_graph_state, config=config)
+                final_graph_output_any = await self.graph.ainvoke(initial_graph_state, config=config)  # type: ignore[arg-type]
             else:  # Fallback para rodar síncrono em thread
                 if hasattr(asyncio, "to_thread"):
-                    final_graph_output_any = await asyncio.to_thread(self.graph.invoke, initial_graph_state, config)
+                    final_graph_output_any = await asyncio.to_thread(self.graph.invoke, initial_graph_state, config)  # type: ignore[arg-type]
                 else:  # Se to_thread não estiver disponível (Python < 3.9) ou em contexto não-async
                     logger.warning(
                         "asyncio.to_thread não disponível e grafo não tem ainvoke. Executando graph.invoke de forma síncrona, pode bloquear."
                     )
-                    final_graph_output_any = self.graph.invoke(initial_graph_state, config=config)
+                    final_graph_output_any = self.graph.invoke(initial_graph_state, config=config)  # type: ignore[arg-type]
 
             if (
                 isinstance(final_graph_output_any, dict)

@@ -683,36 +683,39 @@ class MainController:
         if settings_panel and hasattr(settings_panel, "get_llm_configurations_from_ui"):
             llm_configs_from_ui = settings_panel.get_llm_configurations_from_ui()
 
-        if not llm_configs_from_ui and not from_quit:
-            logger.warning("Não foi possível obter configs LLM da UI (ou nenhuma alteração).")
-            # Não é necessariamente um erro se o usuário não mexeu nas configs LLM.
-
-        current_app_config = self._app_state.application_config
-        if not current_app_config:  # Deveria ser carregado ou criado no init
+        # Garantir que temos uma instância não-None de ApplicationConfig
+        app_config_to_process: ApplicationConfig
+        if self._app_state.application_config is None:
             logger.warning("ApplicationConfig não encontrado no AppState. Criando um default para salvar.")
-            current_app_config = ApplicationConfig()
+            app_config_to_process = ApplicationConfig()
+        else:
+            app_config_to_process = self._app_state.application_config
 
-        config_update_dict = {}
+        config_update_dict: Dict[str, Any] = {}
+
         if llm_configs_from_ui:
             selected_provider_name, provider_config_dto = llm_configs_from_ui
-            updated_llm_configs = current_app_config.llm_provider_configs.copy()
+            updated_llm_configs = app_config_to_process.llm_provider_configs.copy()
             updated_llm_configs[selected_provider_name] = provider_config_dto
+
             config_update_dict["active_llm_provider_name"] = selected_provider_name
             config_update_dict["llm_provider_configs"] = updated_llm_configs
 
         if self._app_state.current_session_id is not None:
             config_update_dict["last_active_session_id"] = self._app_state.current_session_id
 
-        if config_update_dict:  # Se houve alguma alteração para fazer
-            current_app_config = current_app_config.copy(deep=True, update=config_update_dict)  # Pydantic V1
+        final_app_config_to_save = app_config_to_process
+        if config_update_dict:
+            final_app_config_to_save = app_config_to_process.copy(deep=True, update=config_update_dict)
 
         try:
-            self._config_service.save_app_config(current_app_config)
+            # Agora final_app_config_to_save é garantidamente ApplicationConfig
+            self._config_service.save_app_config(final_app_config_to_save)
         except Exception as e:
             logger.error(f"Erro ao salvar AppConfig: {e}", exc_info=True)
             if not from_quit:
                 self._app_state.add_status_bar_message(f"Erro ao salvar configs: {e}", clear_after=3000)
-            return  # Não continuar se salvar config falhou
+            return
 
         if self._app_state.active_chat_session:
             try:
