@@ -241,20 +241,30 @@ class MainController:
 
     def _handle_user_chat_submission_sync_wrapper(self, sender: Any, **kwargs: Any):
         user_message_any = kwargs.get("user_message")
-        # logging.info(sender) # Pode ser muito verboso
         if not isinstance(user_message_any, str) or not user_message_any.strip():
             return
         user_message: str = user_message_any
         self._session_service.add_message_to_active_session(ChatMessage(sender="Você", content=user_message))
+
+        # --- INÍCIO DA SUGESTÃO ---
+        self._app_state.agent_is_busy = True  # Definir antes de iniciar a corrotina
+        self._app_state.add_status_bar_message("Assistente processando...", clear_after=None)
+        # --- FIM DA SUGESTÃO ---
+
         if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
             self.main_window.ui_manager.chat_panel.set_input_enabled(False)
+
         coro = self._process_user_chat_async(user_message)
 
         @QtSlot(object)
         def on_finished(agent_output: AgentOutput):
             self._process_agent_output_for_chat(agent_output)
+            # --- INÍCIO DA SUGESTÃO (no on_finished) ---
+            self._app_state.agent_is_busy = False
+            self._app_state.add_status_bar_message("Pronto.", clear_after=0)
+            # --- FIM DA SUGESTÃO ---
             if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
-                self.main_window.ui_manager.chat_panel.set_input_enabled(True)
+                self.main_window.ui_manager.chat_panel.set_input_enabled(True)  # Já estava aqui, bom
 
         @QtSlot(Exception)
         def on_error(e: Exception):
@@ -262,8 +272,12 @@ class MainController:
             self._session_service.add_message_to_active_session(
                 ChatMessage(sender="Assistente", content=f"Erro: {e}", is_error=True)
             )
+            # --- INÍCIO DA SUGESTÃO (no on_error) ---
+            self._app_state.agent_is_busy = False
+            self._app_state.add_status_bar_message(f"Erro: {str(e)[:50]}", clear_after=5000)
+            # --- FIM DA SUGESTÃO ---
             if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
-                self.main_window.ui_manager.chat_panel.set_input_enabled(True)
+                self.main_window.ui_manager.chat_panel.set_input_enabled(True)  # Já estava aqui, bom
 
         self._run_coroutine_in_thread(coro, on_finished, on_error)
 
@@ -576,7 +590,8 @@ class MainController:
             f"MainController: Executando comando: {cmd_details.get('cmd')} com param: {param_value}. Sender: {sender}"
         )
 
-        user_message = f"Por favor, execute o comando predefinido com a chave que corresponde a: {cmd_details.get('cmd') or cmd_details.get('cmd_windows') or cmd_details.get('cmd_posix')}."
+        command_name_for_user = cmd_details.get("description", cmd_details.get("cmd", ["Comando Desconhecido"])[0])
+        user_message = f"Por favor, execute o comando: {command_name_for_user}."
         if param_value:
             user_message += f" Use o parâmetro: '{param_value}'."
 
@@ -593,12 +608,29 @@ class MainController:
         else:
             logger.warning("Não foi possível encontrar CommandRunnerPanel para atualizar UI de execução.")
 
+        # --- INÍCIO DA SUGESTÃO ---
+        self._app_state.agent_is_busy = True
+        self._app_state.add_status_bar_message(
+            f"Agente processando comando: {command_name_for_user[:30]}...", clear_after=None
+        )
+        if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+            self.main_window.ui_manager.chat_panel.set_input_enabled(False)  # Desabilitar chat input também
+        # --- FIM DA SUGESTÃO ---
+
         coro = self._process_user_chat_async(user_message)  # Reutilizar fluxo de chat
 
         @QtSlot(object)
         def on_finished(agent_output: AgentOutput):
             self._process_agent_output_for_chat(agent_output)
-            self._finalize_ui_after_async_task()
+
+            # --- INÍCIO DA SUGESTÃO (no on_finished) ---
+            self._app_state.agent_is_busy = False
+            self._app_state.add_status_bar_message("Comando processado pelo agente.", clear_after=3000)
+            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+                self.main_window.ui_manager.chat_panel.set_input_enabled(True)  # Reabilitar chat
+            # --- FIM DA SUGESTÃO ---
+
+            # self._finalize_ui_after_async_task() # Removido pois a lógica está mais explícita acima
             if cmd_panel and hasattr(cmd_panel, "set_execution_state"):
                 cmd_panel.set_execution_state(False)
 
@@ -608,7 +640,15 @@ class MainController:
             self._session_service.add_message_to_active_session(
                 ChatMessage(sender="Assistente", content=f"Erro ao executar comando: {e}", is_error=True)
             )
-            self._finalize_ui_after_async_task(error=e)
+
+            # --- INÍCIO DA SUGESTÃO (no on_error) ---
+            self._app_state.agent_is_busy = False
+            self._app_state.add_status_bar_message(f"Erro no comando: {str(e)[:50]}", clear_after=5000)
+            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
+                self.main_window.ui_manager.chat_panel.set_input_enabled(True)  # Reabilitar chat
+            # --- FIM DA SUGESTÃO ---
+
+            # self._finalize_ui_after_async_task(error=e) # Removido pois a lógica está mais explícita acima
             if cmd_panel and hasattr(cmd_panel, "set_execution_state"):
                 cmd_panel.set_execution_state(False)
 

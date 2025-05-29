@@ -43,71 +43,55 @@ def _map_llm_step_keys_to_dto_keys(llm_step_dict: Dict[str, Any]) -> Dict[str, A
 
     key_map = {
         "ID": "id",
-        "ID do Passo": "id",
+        "ID do Passo": "id",  # Já presente
         "Id": "id",
         "id": "id",
         "Título": "title",
-        "Title": "title",
+        "Title": "title",  # Já presente
         "title": "title",
         "Descrição": "description",
-        "Description": "description",
+        "Description": "description",  # Já presente
         "description": "description",
-        "Status": "status",
+        "Status": "status",  # Já presente
         "status": "status",
         "SubPassos": "sub_steps",
-        "Sub-passos": "sub_steps",
+        "Sub-passos": "sub_steps",  # Já presente
         "sub_steps": "sub_steps",
         "NotasAgente": "agent_notes",
-        "AgentNotes": "agent_notes",
+        "AgentNotes": "agent_notes",  # Já presente
         "agent_notes": "agent_notes",
+        # Adicionar mapeamentos específicos que o LLM possa usar para 'id' e 'title' se necessário
+        "step_id": "id",  # Adicionado para o caso do refinamento de passo
     }
 
-    # Preserve all keys from llm_step_dict initially, then override with mapped keys
-    mapped_data: Dict[str, Any] = {**llm_step_dict}
+    # Mapeamento de valores de status
+    status_value_map = {
+        "pending": "pendente",
+        "in progress": "em progresso",
+        "in_progress": "em progresso",  # Caso o LLM use underscore
+        "completed": "concluído",
+        "blocked": "bloqueado",
+        # Adicionar os valores em português para garantir que não sejam alterados se já estiverem corretos
+        "pendente": "pendente",
+        "em progresso": "em progresso",
+        "concluído": "concluído",
+        "bloqueado": "bloqueado",
+    }
 
-    for llm_key, dto_key in key_map.items():
-        if llm_key in llm_step_dict and llm_key != dto_key:
-            # If llm_key and dto_key are different, move value and remove old llm_key
-            mapped_data[dto_key] = llm_step_dict[llm_key]
-            if dto_key in mapped_data and llm_key in mapped_data:  # if original dto_key was also present
-                pass  # keep the value from llm_key
-            if llm_key in mapped_data and llm_key != dto_key:  # remove the non-dto key if it's different
-                del mapped_data[llm_key]
-                # If llm_key and dto_key are same, it's already in mapped_data correctly
+    mapped_data: Dict[str, Any] = {}
 
-    # Handle sub_steps recursively
-    sub_steps_llm_candidate_keys = ["sub_steps", "SubPassos", "Sub-passos"]
-    sub_steps_llm = None
-    actual_sub_steps_key_used = None
+    for llm_key, value in llm_step_dict.items():
+        dto_key = key_map.get(llm_key, llm_key)  # Usa a chave original se não estiver no mapa
 
-    for sub_key in sub_steps_llm_candidate_keys:
-        if sub_key in llm_step_dict:  # Check original dict for sub-steps key
-            sub_steps_llm = llm_step_dict[sub_key]
-            actual_sub_steps_key_used = sub_key
-            break
-
-    if isinstance(sub_steps_llm, list):
-        mapped_data["sub_steps"] = [
-            _map_llm_step_keys_to_dto_keys(sub) for sub in sub_steps_llm if isinstance(sub, dict)
-        ]
-        # If the key used for sub_steps (e.g., "SubPassos") is different from "sub_steps", remove the old one
-        if (
-            actual_sub_steps_key_used
-            and actual_sub_steps_key_used != "sub_steps"
-            and actual_sub_steps_key_used in mapped_data
-        ):
-            del mapped_data[actual_sub_steps_key_used]
-
-    elif "sub_steps" not in mapped_data:  # Ensure sub_steps exists if no candidates found
-        mapped_data["sub_steps"] = []
-
-    # Ensure essential fields are present, even if empty or None, if not already mapped
-    # This part might be too aggressive if the LLM is expected to omit them
-    # For now, let's assume the LLM provides them or they are optional in the DTO
-    # for essential_key in ["id", "title", "description", "status"]:
-    #    if essential_key not in mapped_data:
-    #        mapped_data[essential_key] = None # Or appropriate default for DTO
-
+        if dto_key == "status" and isinstance(value, str):
+            # Converte o valor do status se estiver no status_value_map
+            mapped_data[dto_key] = status_value_map.get(value.lower(), value)  # Converte para minúsculo para o match
+        elif dto_key == "sub_steps" and isinstance(value, list):
+            mapped_data[dto_key] = [
+                _map_llm_step_keys_to_dto_keys(sub_step) for sub_step in value if isinstance(sub_step, dict)
+            ]
+        else:
+            mapped_data[dto_key] = value
     return mapped_data
 
 
@@ -373,14 +357,47 @@ class LangGraphAgentAdapter(IAgentService):
             )
 
             if isinstance(final_content_from_ai, str):
-                # Tentar extrair JSON se o prompt do sistema instruiu JSON
-                # O prompt do sistema é bastante específico sobre JSON para plano/passo.
                 extracted_json_str = GeneralLLMToolAdapter._extract_json_block_from_llm_output(final_content_from_ai)
-                if extracted_json_str:
+
+                # MOVER A CHAMADA json.loads PARA DENTRO DO IF extracted_json_str:
+                if extracted_json_str:  # Somente tenta parsear se algo foi extraído
                     try:
                         parsed_data_from_ai_str = json.loads(extracted_json_str)
+
+                        # Validação da estrutura esperada ANTES de retornar
+                        if (
+                            agent_data_dto
+                            and (agent_data_dto.is_plan_generation_request or agent_data_dto.is_step_refinement_request)
+                            and not isinstance(parsed_data_from_ai_str, dict)
+                        ):
+                            error_msg = "Erro: Agente retornou um JSON, mas não no formato de dicionário esperado para [plano/passo]."
+                            logger.error(f"{error_msg} Conteúdo: {str(parsed_data_from_ai_str)[:200]}")
+                            return AgentOutput(
+                                response_payload=Exception(
+                                    f"{error_msg} Resposta: {str(parsed_data_from_ai_str)[:100]}"
+                                )
+                            )
+
                         if isinstance(parsed_data_from_ai_str, dict):
+                            # CASO A: Agente retornou JSON com o wrapper "refined_step_data"
                             if (
+                                agent_data_dto
+                                and agent_data_dto.is_step_refinement_request
+                                and "refined_step_data" in parsed_data_from_ai_str
+                                and isinstance(parsed_data_from_ai_str["refined_step_data"], dict)
+                            ):
+                                logger.info(
+                                    "Parse: LLM Principal retornou JSON com wrapper 'refined_step_data'. Mapeando chaves internas..."
+                                )
+                                internal_step_data_llm = parsed_data_from_ai_str["refined_step_data"]
+                                normalized_internal_step_data = _map_llm_step_keys_to_dto_keys(internal_step_data_llm)
+                                return AgentOutput(
+                                    response_payload={"refined_step_data": normalized_internal_step_data}
+                                )
+
+                            # CASO B: Agente retornou um PLANO
+                            # ... (resto dos casos B, C, D como antes) ...
+                            elif (
                                 agent_data_dto
                                 and agent_data_dto.is_plan_generation_request
                                 and "implementation_steps" in parsed_data_from_ai_str
@@ -397,67 +414,56 @@ class LangGraphAgentAdapter(IAgentService):
                                 plan_data_mapped["implementation_steps"] = mapped_steps
                                 return AgentOutput(response_payload=plan_data_mapped)
 
+                            # CASO C: Agente retornou um PASSO REFINADO DIRETAMENTE (sem wrapper)
                             elif (
                                 agent_data_dto
                                 and agent_data_dto.is_step_refinement_request
-                                and
-                                # "refined_step_data" in parsed_data_from_ai_str and  # A LLM pode retornar o passo diretamente
-                                # isinstance(parsed_data_from_ai_str["refined_step_data"], dict)
-                                # Verificar se o dict parece um passo
-                                "id" in parsed_data_from_ai_str
+                                and "id" in parsed_data_from_ai_str
                                 and "title" in parsed_data_from_ai_str
-                                # and "description" in parsed_data_from_ai_str # Descrição pode ser opcional
                             ):
-                                logger.info("Parse: LLM Principal retornou PASSO REFINADO (direto). Mapeando chaves...")
-                                mapped_step_dict = _map_llm_step_keys_to_dto_keys(
-                                    parsed_data_from_ai_str
-                                )  # Mapear o dict diretamente
+                                logger.info(
+                                    "Parse: LLM Principal retornou PASSO REFINADO (direto, sem wrapper). Mapeando chaves..."
+                                )
+                                mapped_step_dict = _map_llm_step_keys_to_dto_keys(parsed_data_from_ai_str)
                                 return AgentOutput(response_payload=mapped_step_dict)
 
+                            # CASO D: Outro JSON (não plano, não passo refinado com wrapper, não passo refinado direto)
                             logger.debug(
-                                f"Parse: JSON da AIMessage não é plano/passo esperado, retornando como dict: {str(parsed_data_from_ai_str)[:100]}"
+                                f"Parse: JSON da AIMessage não é plano/passo esperado com estrutura conhecida, retornando como dict: {str(parsed_data_from_ai_str)[:100]}"
                             )
                             return AgentOutput(response_payload=parsed_data_from_ai_str)
-                        else:  # JSON parseado não é dict
+                        else:  # JSON parseado mas não é dict (ex: uma lista), e não era esperado um plano/passo
+                            return AgentOutput(response_payload=parsed_data_from_ai_str)
+                    except json.JSONDecodeError as e_json:
+                        if agent_data_dto and (
+                            agent_data_dto.is_plan_generation_request or agent_data_dto.is_step_refinement_request
+                        ):
+                            error_msg = "Erro: Agente não retornou JSON válido para [plano/passo] conforme esperado."
+                            logger.error(
+                                f"{error_msg} Erro JSONDecodeError: {e_json}. Resposta original: {final_content_from_ai[:200]}"
+                            )
                             return AgentOutput(
-                                response_payload=parsed_data_from_ai_str
-                            )  # Retorna o que foi parseado (e.g. list)
-                    except json.JSONDecodeError:
-                        # Se não for JSON, retorna a string original
+                                response_payload=Exception(f"{error_msg} Resposta: {final_content_from_ai[:100]}")
+                            )
+                        else:
+                            logger.warning(
+                                f"Falha ao tentar decodificar JSON, mas JSON não era estritamente obrigatório para esta intenção. Retornando string original. Erro: {e_json}"
+                            )
+                            return AgentOutput(response_payload=final_content_from_ai)
+                else:  # extracted_json_str é None, significa que não é JSON claro
+                    # Se JSON era esperado (plano/passo), isso é um erro.
+                    if agent_data_dto and (
+                        agent_data_dto.is_plan_generation_request or agent_data_dto.is_step_refinement_request
+                    ):
+                        error_msg = (
+                            "Erro: Agente não retornou um bloco JSON claro para [plano/passo] conforme esperado."
+                        )
+                        logger.error(f"{error_msg} Resposta original: {final_content_from_ai[:200]}")
+                        return AgentOutput(
+                            response_payload=Exception(f"{error_msg} Resposta: {final_content_from_ai[:100]}")
+                        )
+                    else:  # Se JSON não era estritamente necessário, retorna a string original
                         return AgentOutput(response_payload=final_content_from_ai)
-                else:  # Não é JSON claro
-                    return AgentOutput(response_payload=final_content_from_ai)  # Retorna string original
-
-            elif isinstance(final_content_from_ai, dict):  # Se o content já for dict (raro para AIMessage.content)
-                if (
-                    agent_data_dto
-                    and agent_data_dto.is_plan_generation_request
-                    and "implementation_steps" in final_content_from_ai
-                    and "project_specification" in final_content_from_ai
-                ):
-                    logger.info("Parse: AIMessage.content era dict de PLANO. Mapeando chaves...")
-                    plan_data_mapped = {"project_specification": final_content_from_ai["project_specification"]}
-                    mapped_steps = []
-                    for step_llm in final_content_from_ai.get("implementation_steps", []):
-                        if isinstance(step_llm, dict):
-                            mapped_steps.append(_map_llm_step_keys_to_dto_keys(step_llm))
-                    plan_data_mapped["implementation_steps"] = mapped_steps
-                    return AgentOutput(response_payload=plan_data_mapped)
-
-                elif (
-                    agent_data_dto
-                    and agent_data_dto.is_step_refinement_request
-                    and "id" in final_content_from_ai
-                    and "title" in final_content_from_ai
-                ):
-                    logger.info("Parse: AIMessage.content era dict de PASSO. Mapeando chaves...")
-                    mapped_step_dict = _map_llm_step_keys_to_dto_keys(final_content_from_ai)
-                    return AgentOutput(response_payload=mapped_step_dict)
-
-                return AgentOutput(response_payload=final_content_from_ai)  # Retorna o dict como está
-
-            # Fallback para string se for outro tipo
-            return AgentOutput(response_payload=str(final_content_from_ai))
 
         # Fallback: se a última mensagem for uma ToolMessage (o que significa que a AI não respondeu depois da ferramenta)
         if isinstance(last_msg_obj, ToolMessage):
