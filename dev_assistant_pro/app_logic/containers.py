@@ -47,8 +47,8 @@ class ConfigContainer(containers.DeclarativeContainer):
     db_url = providers.Object("sqlite:///./dev_assistant_pro_v2.db")
 
     @staticmethod
-    @providers.Singleton
-    def allowed_commands_map() -> Dict[str, Dict[str, Any]]:
+    # @providers.Singleton
+    def _load_allowed_commands() -> Dict[str, Dict[str, Any]]:
         # Assume-se que containers.py está em dev_assistant_pro/app_logic/
         # e allowed_commands.json está em dev_assistant_pro/ (ao lado de __main__.py)
         file_path = Path(__file__).parent.parent / "allowed_commands.json"
@@ -79,6 +79,10 @@ class ConfigContainer(containers.DeclarativeContainer):
             logger.error(f"Falha CRÍTICA ao carregar allowed_commands.json de {file_path}: {e}", exc_info=True)
             return {}
 
+    allowed_commands_map = providers.Singleton(
+        _load_allowed_commands  # Passa a referência do método estático
+    )
+
 
 class DatabaseContainer(containers.DeclarativeContainer):
     config = providers.DependenciesContainer()
@@ -90,6 +94,7 @@ class InfrastructureContainer(containers.DeclarativeContainer):
     db_session_factory_inj = providers.Dependency(instance_of=sessionmaker)
     app_state_inj = providers.Dependency(instance_of=AppState)
     allowed_commands_map_inj = providers.Dependency(instance_of=dict)  # Injetar o mapa de comandos
+    _allowed_commands_map_provider_inj = providers.Dependency(instance_of=providers.Provider)
 
     application_config_repository_impl = providers.Factory(
         SQLAlchemyApplicationConfigRepository, session_factory=db_session_factory_inj
@@ -107,13 +112,19 @@ class InfrastructureContainer(containers.DeclarativeContainer):
         SubprocessCommandExecutor, console_message_callback=console_message_callback_provider
     )
     llm_service_impl = providers.Factory(LangChainLLMServiceAdapter, app_state=app_state_inj)
+
+    _resolved_allowed_commands_map_dict = providers.Callable(
+        lambda map_provider: map_provider(),  # Chama o provedor para obter o valor (o dict)
+        map_provider=_allowed_commands_map_provider_inj,
+    )
+
     agent_service_impl = providers.Factory(
         LangGraphAgentAdapter,
         llm_service_for_agent_config_provider=app_state_inj,
         llm_service_for_tool=llm_service_impl,
         file_context_builder=file_context_builder_impl,
         command_executor=command_executor_impl,
-        allowed_commands_map=allowed_commands_map_inj,  # Usar o mapa injetado
+        allowed_commands_map=_resolved_allowed_commands_map_dict,  # Usar o mapa injetado
     )
 
 
@@ -160,7 +171,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         InfrastructureContainer,
         db_session_factory_inj=db_container.session_factory,
         app_state_inj=app_state_singleton,
-        allowed_commands_map_inj=config_container.allowed_commands_map,  # Fornecer o mapa
+        _allowed_commands_map_provider_inj=config_container.provided.allowed_commands_map,
     )
     core_container = providers.Container(
         CoreContainer,
