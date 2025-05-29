@@ -1,7 +1,7 @@
 # dev_assistant_pro/infrastructure/persistence/sqlalchemy_application_config_repository.py
 import json
 import logging
-from typing import Callable, Dict, Optional  # Adicionado Dict, Any
+from typing import Any, Callable, Dict, Optional
 
 from sqlalchemy.orm import Session as SQLAlchemySession
 
@@ -30,24 +30,28 @@ class SQLAlchemyApplicationConfigRepository(IApplicationConfigRepository):
             logger.info(f"Nenhuma config (ID: {CONFIG_ROW_ID}) encontrada. Criando com defaults.")
             default_dto = ApplicationConfig()
 
-            serializable_llm_configs = {
-                name: provider_conf.dict(exclude_none=True)  # MUDANÇA AQUI
-                for name, provider_conf in default_dto.llm_provider_configs.items()
-            }
-            llm_configs_json_str = json.dumps(serializable_llm_configs)
+            serializable_llm_configs_for_default: Dict[str, Dict[str, Any]] = {}
+            for name, provider_conf in default_dto.llm_provider_configs.items():
+                provider_dict = provider_conf.dict(exclude_none=True)
+                if provider_conf.api_key:  # Se api_key existe e não é None
+                    provider_dict["api_key"] = provider_conf.api_key.get_secret_value()  # Pegar a string
+                serializable_llm_configs_for_default[name] = provider_dict
+
+            llm_configs_json_str = json.dumps(serializable_llm_configs_for_default)
 
             new_config_orm = ApplicationConfigurationORM(
                 id=CONFIG_ROW_ID,
                 active_llm_provider_name=default_dto.active_llm_provider_name,
-                llm_provider_configs_json=llm_configs_json_str,  # Já é JSON string
+                llm_provider_configs_json=llm_configs_json_str,
                 last_active_session_id=default_dto.last_active_session_id,
             )
             db_session.add(new_config_orm)
             return new_config_orm
 
     def load(self) -> ApplicationConfig:
-        # ... (lógica de load como antes, a desserialização de JSON para DTO Pydantic V1 é com LLMProviderConfig(**provider_data_dict)) ...
-        # ... (a lógica de load para llm_configs_dto já estava correta com **provider_data_dict) ...
+        # ... (lógica de load como antes, a desserialização já deve estar correta,
+        # pois ao criar LLMProviderConfig(**provider_data_dict), o campo api_key
+        # receberá uma string, e o Pydantic SecretStr o converterá.)
         logger.debug("Carregando ApplicationConfig do banco de dados.")
         with self._session_factory() as session:
             try:
@@ -62,9 +66,9 @@ class SQLAlchemyApplicationConfigRepository(IApplicationConfigRepository):
                         loaded_configs_dict_of_dicts = json.loads(config_orm.llm_provider_configs_json)
                         for provider_name, provider_data_dict in loaded_configs_dict_of_dicts.items():
                             if isinstance(provider_data_dict, dict):
-                                llm_configs_dto[provider_name] = LLMProviderConfig(
-                                    **provider_data_dict
-                                )  # Correto para V1
+                                # Ao recriar o LLMProviderConfig, o construtor do SecretStr
+                                # aceitará a string do JSON e a converterá para SecretStr.
+                                llm_configs_dto[provider_name] = LLMProviderConfig(**provider_data_dict)
                             else:
                                 logger.warning(
                                     f"Formato inesperado para config do provedor '{provider_name}' no JSON: {type(provider_data_dict)}"
@@ -103,13 +107,20 @@ class SQLAlchemyApplicationConfigRepository(IApplicationConfigRepository):
         )
         with self._session_factory() as session:
             try:
-                config_orm = self._get_or_create_config_orm(session)
+                config_orm = self._get_or_create_config_orm(session)  # Retorna ApplicationConfigurationORM
+
                 config_orm.active_llm_provider_name = config_dto.active_llm_provider_name
 
-                serializable_llm_configs = {
-                    name: provider_conf.dict(exclude_none=True)  # MUDANÇA AQUI
-                    for name, provider_conf in config_dto.llm_provider_configs.items()
-                }
+                # MUDANÇA AQUI para serializar corretamente SecretStr
+                serializable_llm_configs: Dict[str, Dict[str, Any]] = {}
+                for name, provider_conf_dto in config_dto.llm_provider_configs.items():
+                    # Converter o DTO LLMProviderConfig para um dict
+                    provider_dict = provider_conf_dto.dict(exclude_none=True)  # Para Pydantic V1
+                    # Se api_key existir e for um SecretStr, obter seu valor string
+                    if provider_conf_dto.api_key:
+                        provider_dict["api_key"] = provider_conf_dto.api_key.get_secret_value()
+                    serializable_llm_configs[name] = provider_dict
+
                 config_orm.llm_provider_configs_json = json.dumps(serializable_llm_configs)
                 config_orm.last_active_session_id = config_dto.last_active_session_id
 

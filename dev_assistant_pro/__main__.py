@@ -47,6 +47,7 @@ def run_application():
             plan_service=di_container.core_container.implementation_plan_service(),
             step_exec_service=di_container.core_container.step_execution_service(),
             agent_service=di_container.core_container.agent_service_port_inj(),
+            allowed_commands={},
         )
         logger.info("MainController criado e inicializado.")
 

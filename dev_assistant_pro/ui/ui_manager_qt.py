@@ -3,17 +3,23 @@ import logging
 from typing import Optional
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout, QSplitter, QTabWidget, QWidget  # Adicionado QLabel
+from PyQt6.QtWidgets import (
+    QHBoxLayout,
+    QPushButton,
+    QSplitter,  # Adicionado QPushButton
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,  # Adicionado QHBoxLayout
+)
 
+from dev_assistant_pro.app_logic import signals as app_signals  # Para o botão de salvar
 from dev_assistant_pro.app_logic.app_state import AppState
 
 from .panels.chat_panel_qt import ChatPanelQt
 from .panels.console_panel_qt import ConsolePanelQt
 from .panels.file_explorer_panel_qt import FileExplorerPanelQt
-
-# Importar os painéis que acabamos de criar (esqueletos)
 from .panels.plan_display_panel_qt import PlanDisplayPanelQt
-from .panels.settings_panel_qt import SettingsPanelQt  # Este é o QTabWidget
+from .panels.settings_panel_qt import SettingsPanelQt
 
 logger = logging.getLogger("DevAssistantApp.UI")
 
@@ -24,75 +30,79 @@ class UIManagerQt(QWidget):
         self._app_state = app_state
         self.setObjectName("UIManagerQt")
 
-        # Referências aos painéis
         self.file_explorer_panel: Optional[FileExplorerPanelQt] = None
         self.chat_panel: Optional[ChatPanelQt] = None
         self.console_panel: Optional[ConsolePanelQt] = None
-        self.actions_config_tabs: Optional[QTabWidget] = None  # Para o painel direito
-        self.settings_tab_panel: Optional[SettingsPanelQt] = None  # O conteúdo da aba "Config/Cmd"
-        self.plan_display_tab_panel: Optional[PlanDisplayPanelQt] = None  # O conteúdo da aba "Plano Projeto"
+        self.actions_config_tabs: Optional[QTabWidget] = None
+        self.settings_tab_panel: Optional[SettingsPanelQt] = None
+        self.plan_display_tab_panel: Optional[PlanDisplayPanelQt] = None
+        self.save_all_button: Optional[QPushButton] = None  # Referência para o botão
 
         self._setup_main_layout()
         logger.debug("UIManagerQt inicializado com layout principal.")
 
     def _setup_main_layout(self):
-        main_h_layout = QHBoxLayout(self)  # Layout horizontal principal para o UIManagerQt
+        main_h_layout = QHBoxLayout(self)
         self.setLayout(main_h_layout)
-        main_h_layout.setContentsMargins(0, 0, 0, 0)  # Sem margens externas para o UIManager
+        main_h_layout.setContentsMargins(0, 0, 0, 0)
         main_h_layout.setSpacing(5)
 
-        # Splitter principal (horizontal: Esquerda | Centro-Direita)
         h_splitter_main = QSplitter(Qt.Orientation.Horizontal)
-        main_h_layout.addWidget(h_splitter_main)  # Adicionar ao layout do UIManagerQt
+        main_h_layout.addWidget(h_splitter_main)
 
         # --- Painel Esquerdo (File Explorer) ---
-        self.file_explorer_panel = FileExplorerPanelQt(app_state=self._app_state)  # Instanciar
+        self.file_explorer_panel = FileExplorerPanelQt(app_state=self._app_state)
         h_splitter_main.addWidget(self.file_explorer_panel)
 
         # --- Painel Centro (Vertical Splitter: Chat | Console) ---
         center_v_splitter = QSplitter(Qt.Orientation.Vertical)
-
-        self.chat_panel = ChatPanelQt(app_state=self._app_state)  # Instanciar
+        self.chat_panel = ChatPanelQt(app_state=self._app_state)
         center_v_splitter.addWidget(self.chat_panel)
-
         self.console_panel = ConsolePanelQt(app_state=self._app_state)
         center_v_splitter.addWidget(self.console_panel)
-
-        center_v_splitter.setSizes([600, 200])  # Tamanhos iniciais para chat e console
+        center_v_splitter.setSizes([600, 200])
         h_splitter_main.addWidget(center_v_splitter)
 
-        # --- Painel Direito (Ações & Configurações - QTabWidget) ---
+        # --- Painel Direito (Ações & Configurações - Layout Vertical com Abas e Botão) ---
+        right_panel_container = QWidget()  # Container para o QTabWidget e o botão
+        right_panel_layout = QVBoxLayout(right_panel_container)
+        right_panel_layout.setContentsMargins(0, 0, 0, 0)
+        right_panel_layout.setSpacing(5)
+
         self.actions_config_tabs = QTabWidget()
-
-        # Aba 1: Configurações e Comandos
-        self.settings_tab_panel = SettingsPanelQt(app_state=self._app_state)  # SettingsPanelQt é um QTabWidget
-
-        # O actions_config_tabs agora é o painel de abas principal do lado direito
-        self.actions_config_tabs = QTabWidget()
-        self.actions_config_tabs.addTab(
-            self.settings_tab_panel, "⚙️ Config/Cmd"
-        )  # Adiciona SettingsPanelQt como uma aba
-
-        # A aba "Plano Projeto" será adicionada aqui também
+        self.settings_tab_panel = SettingsPanelQt(app_state=self._app_state)
+        self.actions_config_tabs.addTab(self.settings_tab_panel, "⚙️ Config/Cmd")
         self.plan_display_tab_panel = PlanDisplayPanelQt(app_state=self._app_state)
         self.actions_config_tabs.addTab(self.plan_display_tab_panel, "📋 Plano Projeto")
 
-        h_splitter_main.addWidget(self.actions_config_tabs)
+        right_panel_layout.addWidget(self.actions_config_tabs, 1)  # O 1 faz as abas expandirem
 
-        # Definir tamanhos iniciais para o splitter principal
-        # (Ex: 20% para esquerda, 50% para centro, 30% para direita)
-        # Estes são apenas valores iniciais, o usuário pode redimensionar.
-        # Obter a largura do pai pode ser complicado aqui se o UIManagerQt ainda não tem um pai visível.
-        # Vamos usar proporções relativas.
-        h_splitter_main.setStretchFactor(0, 2)  # File Explorer - 20%
-        h_splitter_main.setStretchFactor(1, 5)  # Chat/Console - 50%
-        h_splitter_main.setStretchFactor(2, 3)  # Ações/Config - 30%
-        # Ou definir tamanhos fixos iniciais se preferir:
-        # h_splitter_main.setSizes([300, 750, 450])
+        # Botão Salvar Estado e Configs
+        self.save_all_button = QPushButton("💾 Salvar Estado e Configs")
+        self.save_all_button.setObjectName("SaveAllButton")
+        # Conectar o clique a um sinal Blinker que o MainController tratará
+        self.save_all_button.clicked.connect(self._emit_save_all_requested_signal)
+        right_panel_layout.addWidget(self.save_all_button)  # Adicionar abaixo das abas
 
-        logger.info("Layout principal do UIManagerQt configurado com painéis reais (esqueletos).")
+        h_splitter_main.addWidget(right_panel_container)  # Adicionar o container do painel direito ao splitter
 
-    # --- Getters para os painéis (serão usados pelo MainController/MainWindow) ---
+        h_splitter_main.setStretchFactor(0, 2)
+        h_splitter_main.setStretchFactor(1, 5)
+        h_splitter_main.setStretchFactor(2, 3)  # O painel direito (container)
+
+        logger.info("Layout principal do UIManagerQt configurado com painéis e botão Salvar.")
+
+    def _emit_save_all_requested_signal(self):
+        """Emite o sinal para salvar todas as configurações e estado."""
+        logger.debug("UIManagerQt: Botão Salvar Tudo clicado, emitindo sinal.")
+        # O MainController precisará obter as configs da UI (LLMConfigPanel)
+        # antes de chamar o serviço de salvamento.
+        # Este sinal apenas indica a intenção.
+        app_signals.save_application_config_requested.send(
+            self
+        )  # Usar o sinal existente ou criar um novo mais específico
+
+    # ... (Getters como antes) ...
     def get_file_explorer(self) -> Optional[FileExplorerPanelQt]:
         return self.file_explorer_panel
 
@@ -105,8 +115,12 @@ class UIManagerQt(QWidget):
     def get_actions_config_tabs(self) -> Optional[QTabWidget]:
         return self.actions_config_tabs
 
+    # Getter para o SettingsPanelQt (que é uma aba, mas também um QTabWidget)
     def get_settings_tab_panel(self) -> Optional[SettingsPanelQt]:
         return self.settings_tab_panel
 
     def get_plan_display_tab_panel(self) -> Optional[PlanDisplayPanelQt]:
         return self.plan_display_tab_panel
+
+    def get_save_all_button(self) -> Optional[QPushButton]:
+        return self.save_all_button
