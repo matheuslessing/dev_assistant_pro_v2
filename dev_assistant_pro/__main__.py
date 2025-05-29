@@ -35,8 +35,8 @@ def run_application():
     qt_app.setApplicationName("DevAssistantPro")
 
     try:
-        # CORREÇÃO AQUI: Usar o nome correto do provider do AppState
-        app_state_instance = di_container.app_state_singleton()  # <--- MUDANÇA AQUI
+        app_state_instance = di_container.app_state_singleton()
+        allowed_commands_map = di_container.config_container.allowed_commands_map()  # Obter o mapa
 
         main_controller = MainController(
             qt_application=qt_app,
@@ -47,7 +47,7 @@ def run_application():
             plan_service=di_container.core_container.implementation_plan_service(),
             step_exec_service=di_container.core_container.step_execution_service(),
             agent_service=di_container.core_container.agent_service_port_inj(),
-            allowed_commands={},
+            allowed_commands_map=allowed_commands_map,  # Passar o mapa
         )
         logger.info("MainController criado e inicializado.")
 

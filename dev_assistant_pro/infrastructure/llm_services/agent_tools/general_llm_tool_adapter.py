@@ -6,22 +6,19 @@ from typing import Any, Dict, List, Optional, Type, Union
 
 from langchain_core.tools import BaseTool
 
-# Usar Pydantic V2 para os schemas de input da ferramenta, conforme erro anterior do MyPy
-from pydantic import BaseModel, Field, ValidationError
+# Usar Pydantic V1 para os schemas de input da ferramenta, para consistência com LangChain e o resto do projeto
+from pydantic.v1 import BaseModel, Field, ValidationError
 
 from dev_assistant_pro.core.domain.models import (
-    ImplementationStep,
+    ImplementationStep,  # Este já é Pydantic V1
     LLMPromptDetails,
     LLMResponse,
 )
 
-# from pydantic.v1 import BaseModel as BaseModelV1, Field as FieldV1, ValidationError as ValidationErrorV1 # Se precisar de V1 para compatibilidade
-# Importar interfaces e DTOs
-
 logger = logging.getLogger("DevAssistantApp.Infrastructure.Tool")
 
 
-class GeneralLLMInputSchema(BaseModel):  # Usando Pydantic V2 BaseModel
+class GeneralLLMInputSchema(BaseModel):  # Usando Pydantic V1 BaseModel
     user_message: str = Field(description="A mensagem principal ou especificação para a LLM.")
     is_plan_request: bool = Field(False, description="True para gerar um plano de implementação completo.")
     is_refine_task_request: bool = Field(False, description="True para refinar um passo específico do plano.")
@@ -29,6 +26,10 @@ class GeneralLLMInputSchema(BaseModel):  # Usando Pydantic V2 BaseModel
         None, description="String JSON do DTO ImplementationStep a refinar."
     )
     plan_objective_for_refine: Optional[str] = Field(None, description="A Especificação do Projeto para contexto.")
+
+    class Config:
+        # Configurações do Pydantic V1, se necessário (geralmente não para args_schema simples)
+        pass
 
 
 class GeneralLLMToolAdapter(BaseTool):
@@ -39,30 +40,34 @@ class GeneralLLMToolAdapter(BaseTool):
         "ou refinar um passo de um plano (com 'is_refine_task_request'=True, 'task_to_refine_details_json', e 'plan_objective_for_refine'). "
         "Para chat geral ou geração de código dentro de um passo, o agente principal deve usar esta ferramenta sem as flags 'is_plan_request' ou 'is_refine_task_request'."
     )
-    args_schema: Type[BaseModel] = GeneralLLMInputSchema  # Pydantic V2 BaseModel
+    args_schema: Type[BaseModel] = GeneralLLMInputSchema  # Pydantic V1 BaseModel
 
-    llm_service: Any  # Deveria ser ILLMService, mas Any para contornar validação de BaseTool
+    llm_service: Any  # Deveria ser ILLMService
     file_context_builder: Any  # Deveria ser IFileContextBuilder
 
     class Config:
-        arbitrary_types_allowed = True
+        arbitrary_types_allowed = True  # Configuração do Pydantic V1
 
     @staticmethod
     def _extract_json_block_from_llm_output(text: str) -> Optional[str]:
         if not text:
             return None
-        match = re.search(r"```(?:json)?\s*([\s\S]+?)\s*```", text, re.IGNORECASE)
+        # Tentar encontrar blocos de código JSON
+        match = re.search(r"```(?:json)?\s*([\s\S]+?)\s*```", text, re.IGNORECASE | re.DOTALL)
         if match:
             json_str = match.group(1).strip()
             logger.debug(f"GeneralLLMTool: JSON extraído de bloco de código: '{json_str[:100]}...'")
             return json_str
+
+        # Se não houver bloco de código, verificar se o texto inteiro é um JSON
         stripped_text = text.strip()
         if (stripped_text.startswith("{") and stripped_text.endswith("}")) or (
             stripped_text.startswith("[") and stripped_text.endswith("]")
         ):
             logger.debug(f"GeneralLLMTool: JSON direto detectado: '{stripped_text[:100]}...'")
             return stripped_text
-        logger.warning(f"GeneralLLMTool: Não foi possível extrair um bloco JSON claro de: {text[:100]}")
+
+        logger.debug(f"GeneralLLMTool: Não foi possível extrair um bloco JSON claro de: {text[:200]}")  # Aumentar log
         return None
 
     def _build_tool_llm_prompt_details(
@@ -70,12 +75,11 @@ class GeneralLLMToolAdapter(BaseTool):
         user_message: str,
         is_plan_request_flag: bool,
         is_refine_task_request_flag: bool,
-        task_to_refine_details_dto: Optional[ImplementationStep],  # DTO ImplementationStep
+        task_to_refine_details_dto: Optional[ImplementationStep],
         plan_objective_for_refine_str: Optional[str],
-    ) -> LLMPromptDetails:  # Retorna o DTO LLMPromptDetails
+    ) -> LLMPromptDetails:
         system_parts: List[str] = []
-        file_context_str = ""  # Contexto de arquivo não é construído por esta ferramenta diretamente
-        # O agente principal deve fornecer contexto de arquivo se necessário para esta chamada de ferramenta.
+        file_context_str = ""
         is_json_response_expected = False
 
         if is_plan_request_flag:
@@ -100,7 +104,7 @@ class GeneralLLMToolAdapter(BaseTool):
             step_id = task_to_refine_details_dto.id
             step_title = task_to_refine_details_dto.title
             step_desc = task_to_refine_details_dto.description
-            step_status = task_to_refine_details_dto.status  # Pegar o status original
+            step_status = task_to_refine_details_dto.status
             spec_context = plan_objective_for_refine_str or "Contexto geral do projeto não fornecido."
 
             system_parts.append(
@@ -114,12 +118,12 @@ class GeneralLLMToolAdapter(BaseTool):
                 "Sua tarefa é fornecer uma versão ATUALIZADA e MAIS DETALHADA deste passo. Você pode expandir a 'description' ou adicionar/modificar 'sub_steps'.\n"
                 "Sua resposta DEVE ser um ÚNICO objeto JSON bem formado e NADA MAIS, contendo uma chave 'refined_step_data'.\n"
                 "O valor de 'refined_step_data' deve ser o objeto COMPLETO do passo atualizado, usando ESTRITAMENTE os seguintes nomes de campo em minúsculas e em inglês:\n"
-                "  - 'id': string, O ID original do passo (DEVE ser '{step_id}').\n"  # Reforçar que é string
+                "  - 'id': string, O ID original do passo (DEVE ser '{step_id}').\n"
                 "  - 'title': string, O título do passo (pode ser o mesmo ou ligeiramente ajustado).\n"
                 "  - 'description': string, A nova descrição detalhada e refinada.\n"
                 "  - 'status': string, O status original do passo (DEVE ser '{step_status}').\n"
-                "  - 'sub_steps': uma lista (PODE SER VAZIA) de objetos de sub-passo. Cada sub-passo DEVE ter 'id' (string), 'title' (string), 'description' (string), 'status' (string, ex: 'pendente').\n"  # Especificar campos para sub_steps
-                "  - 'agent_notes': string (opcional), notas adicionais do agente sobre o passo.\n"  # Adicionar agent_notes se você quiser que a LLM o preencha
+                "  - 'sub_steps': uma lista (PODE SER VAZIA) de objetos de sub-passo. Cada sub-passo DEVE ter 'id' (string), 'title' (string), 'description' (string), 'status' (string, ex: 'pendente').\n"
+                "  - 'agent_notes': string (opcional), notas adicionais do agente sobre o passo.\n"
                 "Exemplo de formato para 'refined_step_data':\n"
                 '{"id": "'
                 + step_id
@@ -128,14 +132,13 @@ class GeneralLLMToolAdapter(BaseTool):
                 + '", "sub_steps": [{"id": "s1.1", "title": "Sub-título Exemplo", "description": "Descrição do sub-passo...", "status": "pendente", "sub_steps": []}], "agent_notes": "Nota opcional."}'
             )
             is_json_response_expected = True
-        else:  # Chat geral ou geração de código dentro de um passo de execução
+        else:
             system_parts.append(
                 "Você é um assistente de IA focado. Responda à solicitação do usuário de forma clara e concisa. "
                 "Se gerar código, use blocos de markdown padrão (```linguagem ... ```). "
                 "Se a tarefa for ajudar na execução de um passo, forneça o código, os comandos ou os próximos passos detalhados para realizar esse passo específico."
             )
 
-        # Criar e retornar o DTO LLMPromptDetails
         return LLMPromptDetails(
             system_instruction_parts=system_parts,
             file_context_section=file_context_str,
@@ -150,11 +153,11 @@ class GeneralLLMToolAdapter(BaseTool):
         is_refine_task_request: bool = False,
         task_to_refine_details_json: Optional[str] = None,
         plan_objective_for_refine: Optional[str] = None,
-        **kwargs: Any,
+        **kwargs: Any,  # Adicionado para capturar quaisquer outros argumentos que Langchain possa passar
     ) -> Union[str, Dict[str, Any]]:
         logger.info(
             f"GeneralLLMToolAdapter: Invocada. PlanReq={is_plan_request}, RefineReq={is_refine_task_request}. "
-            f"UserMsg: '{user_message[:50]}...' {kwargs}"
+            f"UserMsg: '{user_message[:50]}...' Kwargs: {kwargs}"
         )
 
         if not hasattr(self, "llm_service") or self.llm_service is None:
@@ -164,13 +167,8 @@ class GeneralLLMToolAdapter(BaseTool):
         if is_refine_task_request and task_to_refine_details_json:
             try:
                 task_dict = json.loads(task_to_refine_details_json)
-                # Assumindo que ImplementationStep é Pydantic V1 (de models.py)
-                task_details_dto = ImplementationStep(**task_dict)
-            except (
-                json.JSONDecodeError,
-                TypeError,
-                ValidationError,
-            ) as e:  # Usar ValidationError do Pydantic V2 se ImplementationStep for V2
+                task_details_dto = ImplementationStep.parse_obj(task_dict)  # Pydantic V1 parse_obj
+            except (json.JSONDecodeError, TypeError, ValidationError) as e:  # ValidationError de pydantic.v1
                 logger.error(f"Erro ao decodificar/validar task_to_refine_details_json: {e}")
                 return f"Erro de Formato: Formato inválido para task_to_refine_details_json: {e}"
 
@@ -182,7 +180,10 @@ class GeneralLLMToolAdapter(BaseTool):
             plan_objective_for_refine,
         )
 
-        llm_response_dto: LLMResponse = self.llm_service.generate_response(prompt_details_for_tool_llm)  # type: ignore
+        # mypy pode reclamar aqui se llm_service for Any.
+        # Se llm_service for tipado como ILLMService, e ILLMService.generate_response
+        # estiver corretamente anotado, mypy não reclamará.
+        llm_response_dto: LLMResponse = self.llm_service.generate_response(prompt_details_for_tool_llm)
 
         if llm_response_dto.is_error:
             return f"Erro da LLM da Ferramenta: {llm_response_dto.error_message or 'Erro desconhecido'}"
@@ -195,48 +196,87 @@ class GeneralLLMToolAdapter(BaseTool):
                 try:
                     parsed_json_output = json.loads(json_block)
 
+                    # Validação básica da estrutura esperada
                     if isinstance(parsed_json_output, dict):
                         if is_refine_task_request:
                             if "refined_step_data" in parsed_json_output and isinstance(
                                 parsed_json_output["refined_step_data"], dict
                             ):
                                 logger.info("GeneralLLMTool: Retornando dict de passo refinado (wrapper).")
-                                return parsed_json_output  # Retorna o wrapper {"refined_step_data": ...}
+                                # O agente espera o wrapper {"refined_step_data": {...step_dto...}}
+                                return parsed_json_output
                             else:
-                                logger.warning(
-                                    f"GeneralLLMTool: JSON de passo refinado malformado (sem 'refined_step_data'): {json_block}"
-                                )
-                                return f"AVISO: Formato de passo refinado inesperado. Resposta: {raw_response_content}"
+                                # Se a LLM retornou o passo diretamente sem o wrapper "refined_step_data"
+                                # mas o conteúdo parece ser um passo, tente validá-lo e envolvê-lo.
+                                # Isso é um fallback e o prompt deve ser ajustado para a LLM ser consistente.
+                                try:
+                                    ImplementationStep.parse_obj(parsed_json_output)  # Validar se é um passo
+                                    logger.warning(
+                                        "GeneralLLMTool: Passo refinado retornado sem wrapper 'refined_step_data'. Envolvendo."
+                                    )
+                                    return {"refined_step_data": parsed_json_output}
+                                except ValidationError:
+                                    logger.warning(f"GeneralLLMTool: JSON de passo refinado malformado: {json_block}")
+                                    return (
+                                        f"AVISO: Formato de passo refinado inesperado. Resposta: {raw_response_content}"
+                                    )
                         elif is_plan_request:
                             if (
                                 "implementation_steps" in parsed_json_output
                                 and "project_specification" in parsed_json_output
+                                and isinstance(parsed_json_output["implementation_steps"], list)
                             ):
                                 logger.info("GeneralLLMTool: Retornando dict de plano de implementação.")
                                 return parsed_json_output
                             else:
                                 logger.warning(f"GeneralLLMTool: JSON de plano malformado: {json_block}")
                                 return f"AVISO: Formato de plano inesperado. Resposta: {raw_response_content}"
+
+                        # Se não for um pedido de plano ou refinamento, mas um JSON foi retornado
                         logger.info("GeneralLLMTool: Retornando dict JSON genérico.")
                         return parsed_json_output
-                    else:
+                    else:  # JSON parseado não é um dict (ex: uma lista)
                         logger.info(f"GeneralLLMTool: Retornando JSON não-dict como string: {type(parsed_json_output)}")
-                        return json.dumps(parsed_json_output)
+                        return json.dumps(parsed_json_output)  # Retornar como string JSON
+
                 except json.JSONDecodeError:
                     logger.warning(
                         f"GeneralLLMTool: Falha ao parsear JSON esperado. Resposta: {raw_response_content[:200]}"
                     )
                     return f"AVISO: Falha ao processar resposta JSON da LLM da ferramenta. Resposta: {raw_response_content}"
-            else:
+            else:  # Nenhum JSON claro encontrado
                 logger.warning(
                     f"GeneralLLMTool: JSON esperado mas não encontrado. Resposta: {raw_response_content[:200]}"
                 )
                 return f"AVISO: Formato de resposta da LLM da ferramenta inesperado (JSON não encontrado). Resposta: {raw_response_content}"
+
+        # Se não for um pedido de plano/refinamento, ou se o JSON não era esperado/encontrado, retorna o texto bruto
         return raw_response_content
 
-    async def _arun(self, **kwargs: Any) -> Union[str, Dict[str, Any]]:
-        logger.warning("Execução assíncrona (_arun) da GeneralLLMToolAdapter é um fallback síncrono.")
+    async def _arun(
+        self,
+        user_message: str,
+        is_plan_request: bool = False,
+        is_refine_task_request: bool = False,
+        task_to_refine_details_json: Optional[str] = None,
+        plan_objective_for_refine: Optional[str] = None,
+        **kwargs: Any,  # Adicionado para capturar quaisquer outros argumentos que Langchain possa passar
+    ) -> Union[str, Dict[str, Any]]:
+        # Para esta ferramenta, a lógica de _run e _arun é a mesma, pois
+        # a chamada a self.llm_service.generate_response é síncrona.
+        # Se self.llm_service.generate_response fosse async, _arun seria diferente.
+        logger.warning(
+            "Execução assíncrona (_arun) da GeneralLLMToolAdapter está usando a implementação síncrona (_run)."
+        )
         try:
-            return self._run(**kwargs)  # type: ignore
+            return self._run(
+                user_message=user_message,
+                is_plan_request=is_plan_request,
+                is_refine_task_request=is_refine_task_request,
+                task_to_refine_details_json=task_to_refine_details_json,
+                plan_objective_for_refine=plan_objective_for_refine,
+                **kwargs,
+            )
         except Exception as e:
+            logger.error(f"Erro na execução assíncrona fallback da GeneralLLMToolAdapter: {e}", exc_info=True)
             return f"Erro na execução assíncrona fallback da GeneralLLMToolAdapter: {e}"

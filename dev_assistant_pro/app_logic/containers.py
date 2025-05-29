@@ -1,5 +1,7 @@
 # dev_assistant_pro/app_logic/containers.py
+import json  # Adicionado
 import logging
+from pathlib import Path  # Adicionado
 
 from dependency_injector import containers, providers
 from sqlalchemy import Engine, create_engine
@@ -43,6 +45,32 @@ class ConfigContainer(containers.DeclarativeContainer):
 
     db_url = providers.Object("sqlite:///./dev_assistant_pro_v2.db")
 
+    @providers.Singleton
+    def allowed_commands_map() -> dict:
+        # Assume-se que containers.py está em dev_assistant_pro/app_logic/
+        # e allowed_commands.json está em dev_assistant_pro/ (ao lado de __main__.py)
+        file_path = Path(__file__).parent.parent / "allowed_commands.json"
+        try:
+            with open(file_path, encoding="utf-8") as f:
+                logger.info(f"Carregando allowed_commands.json de {file_path}")
+                return json.load(f)
+        except FileNotFoundError:
+            logger.error(f"Arquivo allowed_commands.json NÃO ENCONTRADO em {file_path}. Usando mapa vazio.")
+            # Tentar um caminho alternativo comum se o CWD for a raiz do projeto
+            alt_file_path = Path("dev_assistant_pro/allowed_commands.json")
+            try:
+                with open(alt_file_path, encoding="utf-8") as f:
+                    logger.info(f"Carregando allowed_commands.json de {alt_file_path} (alternativo)")
+                    return json.load(f)
+            except Exception as e_alt:
+                logger.error(
+                    f"Falha ao carregar allowed_commands.json de {alt_file_path}: {e_alt}", exc_info=False
+                )  # Menos verboso
+                return {}
+        except Exception as e:
+            logger.error(f"Falha CRÍTICA ao carregar allowed_commands.json de {file_path}: {e}", exc_info=True)
+            return {}
+
 
 class DatabaseContainer(containers.DeclarativeContainer):
     config = providers.DependenciesContainer()
@@ -53,6 +81,7 @@ class DatabaseContainer(containers.DeclarativeContainer):
 class InfrastructureContainer(containers.DeclarativeContainer):
     db_session_factory_inj = providers.Dependency(instance_of=sessionmaker)
     app_state_inj = providers.Dependency(instance_of=AppState)
+    allowed_commands_map_inj = providers.Dependency(instance_of=dict)  # Injetar o mapa de comandos
 
     application_config_repository_impl = providers.Factory(
         SQLAlchemyApplicationConfigRepository, session_factory=db_session_factory_inj
@@ -76,7 +105,7 @@ class InfrastructureContainer(containers.DeclarativeContainer):
         llm_service_for_tool=llm_service_impl,
         file_context_builder=file_context_builder_impl,
         command_executor=command_executor_impl,
-        allowed_commands_map={},  # Recebe o dict processado
+        allowed_commands_map=allowed_commands_map_inj,  # Usar o mapa injetado
     )
 
 
@@ -123,6 +152,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         InfrastructureContainer,
         db_session_factory_inj=db_container.session_factory,
         app_state_inj=app_state_singleton,
+        allowed_commands_map_inj=config_container.allowed_commands_map,  # Fornecer o mapa
     )
     core_container = providers.Container(
         CoreContainer,

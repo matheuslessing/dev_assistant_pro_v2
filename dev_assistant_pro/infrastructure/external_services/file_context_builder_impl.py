@@ -1,19 +1,13 @@
 # dev_assistant_pro/infrastructure/external_services/file_context_builder_impl.py
 import logging
 from pathlib import Path
-from typing import Callable, List, Optional  # Adicionado Callable
+from typing import Callable, List, Optional
 
-from dev_assistant_pro.core.domain.models import ConsoleMessage, FileContextItem  # Usar ConsoleMessage para log
-
-# Importar a interface do Port e o DTO do Domínio
+from dev_assistant_pro.core.domain.models import FileContextItem  # Removido ConsoleMessage daqui
 from dev_assistant_pro.core.domain.ports import IFileContextBuilder
-
-# Importar AppState para log no console da UI (opcional, ou passar um logger/callback)
-# from dev_assistant_pro.app_logic.app_state import AppState
 
 logger = logging.getLogger("DevAssistantApp.Infrastructure")
 
-# Constantes de limite (podem vir de uma configuração no futuro)
 DEFAULT_MAX_CONTEXT_FILES = 10
 DEFAULT_MAX_FILE_SIZE_BYTES = 100 * 1024  # 100KB
 DEFAULT_MAX_TOTAL_CONTEXT_SIZE_BYTES = 500 * 1024  # 500KB
@@ -22,7 +16,8 @@ DEFAULT_MAX_TOTAL_CONTEXT_SIZE_BYTES = 500 * 1024  # 500KB
 class FileContextBuilderImpl(IFileContextBuilder):
     def __init__(
         self,
-        console_message_callback: Optional[Callable[[ConsoleMessage], None]] = None,  # Callback para logar na UI
+        # A anotação de tipo correta para o callback que espera (text: str, tag: str)
+        console_message_callback: Optional[Callable[[str, str], None]] = None,
         max_files: int = DEFAULT_MAX_CONTEXT_FILES,
         max_file_size: int = DEFAULT_MAX_FILE_SIZE_BYTES,
         max_total_size: int = DEFAULT_MAX_TOTAL_CONTEXT_SIZE_BYTES,
@@ -35,10 +30,9 @@ class FileContextBuilderImpl(IFileContextBuilder):
 
     def _log_to_console(self, message: str, tag: str = "info"):
         if self._console_message_callback:
-            console_msg = ConsoleMessage(text=message, tag=tag)
-            self._console_message_callback(console_msg)
+            # Chamar o callback com os argumentos string, não com um objeto ConsoleMessage
+            self._console_message_callback(message, tag)
         else:
-            # Fallback para o logger padrão se nenhum callback for fornecido
             if tag == "stderr" or tag == "error":
                 logger.error(f"FileContextBuilder: {message}")
             else:
@@ -53,6 +47,7 @@ class FileContextBuilderImpl(IFileContextBuilder):
             return []
 
         paths_to_log_str = [p.name for p in paths[: self.max_files]]
+        # Esta chamada agora está correta
         self._log_to_console(f"Iniciando leitura de contexto para: {', '.join(paths_to_log_str)}...", "info")
 
         for file_path in paths:
@@ -68,17 +63,13 @@ class FileContextBuilderImpl(IFileContextBuilder):
                 break
 
             if not file_path.is_file():
-                # Não logar aviso para cada pasta, pois o usuário pode selecionar pastas intencionalmente
-                # e o FileExplorerPanel já lida com a expansão.
-                # Apenas arquivos são lidos para conteúdo.
-                # self._log_to_console(f"Item '{file_path.name}' não é um arquivo e será ignorado para leitura de conteúdo.", "info")
                 continue
 
             try:
                 file_size_bytes = file_path.stat().st_size
 
                 if file_size_bytes == 0:
-                    content = ""
+                    content = ""  # Arquivo vazio, conteúdo é string vazia
                 elif file_size_bytes > self.max_file_size:
                     msg = f"Aviso: Arquivo '{file_path.name}' ({file_size_bytes // 1024}KB) excede o limite de {self.max_file_size // 1024}KB e será ignorado."
                     self._log_to_console(msg, "stderr")
@@ -100,26 +91,26 @@ class FileContextBuilderImpl(IFileContextBuilder):
                         self._log_to_console(f"Nota: Arquivo '{file_path.name}' lido com encoding latin-1.", "info")
                     except Exception as e_read:
                         self._log_to_console(f"Erro ao ler arquivo '{file_path.name}' com fallback: {e_read}", "stderr")
-                        continue  # Pular este arquivo
+                        continue
                 except Exception as e_utf8:
                     self._log_to_console(f"Erro ao ler arquivo '{file_path.name}' com UTF-8: {e_utf8}", "stderr")
-                    continue  # Pular este arquivo
+                    continue
 
                 context_items.append(
                     FileContextItem(
                         name=file_path.name,
-                        path=file_path,  # Guardar o Path completo
+                        path=file_path,
                         content=content,
                     )
                 )
                 total_bytes_read += file_size_bytes
                 files_processed_count += 1
 
-            except OSError as e:  # Exceções como PermissionError
+            except OSError as e:
                 self._log_to_console(
                     f"Erro de sistema ao processar arquivo de contexto '{file_path.name}': {e.strerror}", "stderr"
                 )
-            except Exception as e_gen:  # Captura geral para erros inesperados
+            except Exception as e_gen:
                 self._log_to_console(
                     f"Erro inesperado ao processar arquivo de contexto '{file_path.name}': {e_gen}", "stderr"
                 )
@@ -128,7 +119,7 @@ class FileContextBuilderImpl(IFileContextBuilder):
             self._log_to_console(
                 f"Contexto de {files_processed_count} arquivo(s) preparado ({total_bytes_read // 1024}KB).", "info"
             )
-        elif paths:  # Se caminhos foram fornecidos mas nenhum arquivo foi processado
+        elif paths:
             self._log_to_console("Nenhum arquivo válido encontrado nos caminhos fornecidos para o contexto.", "info")
 
         return context_items
