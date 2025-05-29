@@ -87,7 +87,9 @@ class GeneralLLMToolAdapter(BaseTool):
                 "INSTRUÇÃO PARA LLM DA FERRAMENTA: GERAR PLANO DE IMPLEMENTAÇÃO.\n"
                 "A mensagem do usuário (abaixo) contém a Especificação Detalhada do Projeto.\n"
                 "Sua ÚNICA tarefa é gerar uma lista de passos de implementação com base nessa Especificação.\n"
-                "Sua resposta DEVE ser um ÚNICO objeto JSON bem formado e NADA MAIS. Este JSON deve conter:\n"
+                "Sua resposta DEVE ser um ÚNICO objeto JSON bem formado e NADA MAIS. "  # SUGESTÃO 1: Reforço
+                "Não inclua nenhum texto explicativo, introdução, conclusão, ou qualquer outro caractere fora do objeto JSON em si. A resposta deve começar com '{' e terminar com '}'.\n"  # SUGESTÃO 1: Continuação
+                "Este JSON deve conter:\n"
                 "1. Uma chave OBRIGATÓRIA 'project_specification': string, contendo a especificação original que você usou.\n"
                 "2. Uma chave OBRIGATÓRIA 'implementation_steps': uma LISTA de objetos de passo.\n"
                 "   Cada objeto de passo DEVE usar ESTRITAMENTE os seguintes nomes de campo em minúsculas e em inglês:\n"
@@ -97,7 +99,35 @@ class GeneralLLMToolAdapter(BaseTool):
                 "     - 'status': string (sempre 'pendente' inicialmente).\n"
                 "   Um passo PODE opcionalmente ter uma chave 'sub_steps': uma LISTA de objetos de sub-passo (mesma estrutura, com os mesmos nomes de campo).\n"
                 "Exemplo de um passo em 'implementation_steps':\n"
-                '{"id": "s1-config", "title": "Configurar Ambiente", "description": "Instalar Python 3.10+, pip, e criar um virtual environment.", "status": "pendente", "sub_steps": []}'
+                '{"id": "s1-config", "title": "Configurar Ambiente", "description": "Instalar Python 3.10+, pip, e criar um virtual environment.", "status": "pendente", "sub_steps": []}\n\n'  # Adicionado \n para separar
+                "Exemplo da ESTRUTURA COMPLETA do JSON esperado:\n"  # SUGESTÃO 2: Exemplo completo
+                "{\n"
+                '  "project_specification": "A especificação detalhada do projeto fornecida pelo usuário...",\n'
+                '  "implementation_steps": [\n'
+                "    {\n"
+                '      "id": "s1",\n'
+                '      "title": "Passo Principal 1",\n'
+                '      "description": "Descrição do passo principal 1.",\n'
+                '      "status": "pendente",\n'
+                '      "sub_steps": [\n'
+                "        {\n"
+                '          "id": "s1.1",\n'
+                '          "title": "Sub-passo 1.1",\n'
+                '          "description": "Descrição do sub-passo 1.1.",\n'
+                '          "status": "pendente",\n'
+                '          "sub_steps": []\n'
+                "        }\n"
+                "      ]\n"
+                "    },\n"
+                "    {\n"
+                '      "id": "s2",\n'
+                '      "title": "Passo Principal 2",\n'
+                '      "description": "Descrição do passo principal 2.",\n'
+                '      "status": "pendente",\n'
+                '      "sub_steps": []\n'
+                "    }\n"
+                "  ]\n"
+                "}"
             )
             is_json_response_expected = True
         elif is_refine_task_request_flag and task_to_refine_details_dto:
@@ -116,20 +146,35 @@ class GeneralLLMToolAdapter(BaseTool):
                 f"Contexto Geral (Especificação do Projeto): '{spec_context[:200]}...'\n"
                 "A mensagem do usuário (abaixo) conterá instruções específicas para este refinamento.\n"
                 "Sua tarefa é fornecer uma versão ATUALIZADA e MAIS DETALHADA deste passo. Você pode expandir a 'description' ou adicionar/modificar 'sub_steps'.\n"
-                "Sua resposta DEVE ser um ÚNICO objeto JSON bem formado e NADA MAIS, contendo uma chave 'refined_step_data'.\n"
+                "Sua resposta DEVE ser um ÚNICO objeto JSON bem formado e NADA MAIS, contendo uma chave 'refined_step_data'. "  # SUGESTÃO 1
+                "Não inclua nenhum texto explicativo ou qualquer outro caractere fora deste objeto JSON principal. A resposta deve começar com '{' e terminar com '}'.\n"  # SUGESTÃO 1
                 "O valor de 'refined_step_data' deve ser o objeto COMPLETO do passo atualizado, usando ESTRITAMENTE os seguintes nomes de campo em minúsculas e em inglês:\n"
-                "  - 'id': string, O ID original do passo (DEVE ser '{step_id}').\n"
+                "  - 'id': string, O ID original do passo (DEVE ser mantido como '{step_id}').\n"
                 "  - 'title': string, O título do passo (pode ser o mesmo ou ligeiramente ajustado).\n"
                 "  - 'description': string, A nova descrição detalhada e refinada.\n"
-                "  - 'status': string, O status original do passo (DEVE ser '{step_status}').\n"
+                "  - 'status': string, O status original do passo (DEVE ser mantido como '{step_status}').\n"
                 "  - 'sub_steps': uma lista (PODE SER VAZIA) de objetos de sub-passo. Cada sub-passo DEVE ter 'id' (string), 'title' (string), 'description' (string), 'status' (string, ex: 'pendente').\n"
                 "  - 'agent_notes': string (opcional), notas adicionais do agente sobre o passo.\n"
-                "Exemplo de formato para 'refined_step_data':\n"
-                '{"id": "'
-                + step_id
-                + '", "title": "Título Ajustado", "description": "Nova descrição detalhada...", "status": "'
-                + step_status
-                + '", "sub_steps": [{"id": "s1.1", "title": "Sub-título Exemplo", "description": "Descrição do sub-passo...", "status": "pendente", "sub_steps": []}], "agent_notes": "Nota opcional."}'
+                "ATENÇÃO: O uso EXATO destes nomes de campo (id, title, description, status, sub_steps, agent_notes) em minúsculas e em inglês para o objeto dentro de 'refined_step_data' é CRUCIAL.\n\n"  # SUGESTÃO 2
+                "Exemplo da ESTRUTURA COMPLETA do JSON esperado:\n"  # SUGESTÃO 3
+                "{\n"
+                '  "refined_step_data": {\n'
+                f'    "id": "{step_id}",\n'  # Usando f-string aqui para o exemplo dinâmico
+                '    "title": "Título Ajustado ou Mantido",\n'
+                '    "description": "Nova descrição detalhada e refinada...",\n'
+                f'    "status": "{step_status}",\n'  # Usando f-string aqui
+                '    "sub_steps": [\n'
+                "      {\n"
+                f'        "id": "{step_id}.sub1",\n'  # Exemplo de ID de sub-passo
+                '        "title": "Sub-título Exemplo",\n'
+                '        "description": "Descrição do sub-passo...",\n'
+                '        "status": "pendente",\n'
+                '        "sub_steps": []\n'
+                "      }\n"
+                "    ],\n"
+                '    "agent_notes": "Nota opcional do agente sobre o refinamento."\n'
+                "  }\n"
+                "}"
             )
             is_json_response_expected = True
         else:

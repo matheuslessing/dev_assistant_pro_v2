@@ -289,8 +289,52 @@ class ImplementationPlanService:
 
             if isinstance(agent_output_dto.response_payload, dict):
                 try:
-                    # Esperamos um dict que seja o ImplementationStep refinado
-                    refined_step_dto = ImplementationStep.validate(agent_output_dto.response_payload)
+                    # O payload esperado é {"refined_step_data": {...step_details...}}
+                    # ou diretamente o passo, como fallback se o agente não usar o wrapper.
+
+                    step_data_to_validate: Optional[dict] = None
+
+                    if "refined_step_data" in agent_output_dto.response_payload and isinstance(
+                        agent_output_dto.response_payload["refined_step_data"], dict
+                    ):
+                        step_data_to_validate = agent_output_dto.response_payload["refined_step_data"]
+                        logger.debug("Dados do passo extraídos de 'refined_step_data' para validação.")
+                    elif "id" in agent_output_dto.response_payload and "title" in agent_output_dto.response_payload:
+                        # Fallback: Se o agente retornou o passo diretamente, sem o wrapper.
+                        # Isso é menos ideal, mas pode acontecer.
+                        step_data_to_validate = agent_output_dto.response_payload
+                        logger.warning(
+                            "Agente retornou dados do passo diretamente, sem o wrapper 'refined_step_data'. Tentando validar."
+                        )
+                    else:
+                        # Se não encontrar 'refined_step_data' nem as chaves de um passo diretamente
+                        raise ValueError(
+                            "Resposta do agente para refinamento de passo não contém 'refined_step_data' ou dados de passo reconhecíveis."
+                        )
+
+                    # Agora, antes de validar, vamos aplicar o mapeamento de chaves.
+                    # A função _map_llm_step_keys_to_dto_keys já está no LangGraphAgentAdapter,
+                    # mas o serviço também pode precisar dela se o adapter não normalizar tudo.
+                    # Por simplicidade aqui, vamos assumir que o adapter DEVERIA normalizar.
+                    # Se o adapter não normalizar o conteúdo de refined_step_data,
+                    # precisaríamos dessa lógica de mapeamento aqui também, ou garantir que
+                    # o adapter a aplique no conteúdo de refined_step_data.
+
+                    # Para o erro atual, o problema é a validação do objeto errado.
+                    # Vamos focar nisso primeiro. A normalização de chaves será o próximo passo se necessário.
+
+                    # O próximo passo será garantir que o 'step_data_to_validate'
+                    # tenha as chaves corretas (id, title, etc.)
+                    # O LangGraphAgentAdapter._parse_graph_final_output deveria ter usado
+                    # _map_llm_step_keys_to_dto_keys no conteúdo de refined_step_data.
+                    # Vamos assumir por enquanto que isso deveria ter acontecido.
+
+                    if not step_data_to_validate:  # Checagem extra
+                        raise ValueError(
+                            "Não foi possível extrair dados válidos do passo para refinamento da resposta do agente."
+                        )
+
+                    refined_step_dto = ImplementationStep.validate(step_data_to_validate)
 
                     # Atualizar o plano no AppState
                     active_session = self._app_state.active_chat_session
@@ -313,15 +357,15 @@ class ImplementationPlanService:
                             )
                             self._app_state.add_console_message(
                                 f"Erro ao aplicar refinamento do passo '{step_id}'.", "stderr"
-                            )
+                            )  # MODIFICADO: Era add_console_message_obj
                     else:
                         logger.error("Nenhuma sessão ativa ou plano para aplicar refinamento de passo.")
 
-                except Exception as e_val:
+                except Exception as e_val:  # Inclui Pydantic ValidationError e ValueError
                     logger.error(f"Erro ao validar ou processar passo refinado do agente: {e_val}", exc_info=True)
                     self._app_state.add_console_message(
                         f"Erro: Agente retornou passo refinado em formato inesperado: {e_val}", "stderr"
-                    )
+                    )  # MODIFICADO: Era add_console_message_obj
                     self._chat_session_service.add_message_to_active_session(
                         ChatMessage(
                             sender="Assistente", content=f"Erro ao processar o passo refinado: {e_val}", is_error=True
