@@ -23,11 +23,25 @@ TOOL_USAGE_INSTRUCTIONS_GENERAL = (
 )
 
 FILE_TOOL_INSTRUCTIONS = (
-    "INSTRUÇÕES PARA USAR FERRAMENTAS DE SISTEMA DE ARQUIVOS (ex: list_directory, read_file, write_file):\n"
-    "1. CAMINHOS (`dir_path`, `file_path`): SEMPRE construa caminhos completos e absolutos usando o 'DIRETÓRIO DE TRABALHO ATUAL (CWD) DO PROJETO' (fornecido no contexto) como base, a menos que o usuário especifique um caminho absoluto diferente. NÃO assuma que a ferramenta usará o CWD do projeto automaticamente se você passar apenas '.' ou um caminho relativo sem o CWD completo.\n"
-    "   - Para `list_directory`: O argumento `dir_path` DEVE ser o caminho absoluto do diretório a ser listado (derivado do CWD do projeto se o pedido for para o 'diretório atual').\n"
-    "   - Para `read_file` e `write_file`: O argumento `file_path` DEVE ser o caminho absoluto completo do arquivo.\n"
-    "2. ESCRITA DE ARQUIVO (`write_file`): Use com extrema cautela...\n"
+    "INSTRUÇÕES DETALHADAS PARA USAR FERRAMENTAS DE SISTEMA DE ARQUIVOS:\n"
+    "Você tem as seguintes ferramentas para interagir com arquivos: `list_directory`, `read_file`, `write_file`.\n\n"
+    "**1. CAMINHOS DE ARQUIVO E DIRETÓRIO:**\n"
+    "   - Todos os argumentos de caminho para essas ferramentas (como `dir_path` para `list_directory`, ou `file_path` para `read_file` e `write_file`) DEVEM ser strings.\n"
+    "   - Se um 'DIRETÓRIO DE TRABALHO ATUAL (CWD) DO PROJETO' for fornecido no CONTEXTO, você DEVE usá-lo como base para construir CAMINHOS ABSOLUTOS para os arquivos ou diretórios que o usuário solicitar, a menos que o usuário já forneça um caminho absoluto.\n"
+    "   - Exemplo: Se o CWD do projeto for `C:\\Projetos\\MeuApp`:\n"
+    "     - Se o usuário pedir para 'ler o arquivo config.json', você deve chamar `read_file` com `file_path=\"C:\\Projetos\\MeuApp\\config.json\"` (assumindo que config.json está na raiz do CWD).\n"
+    "     - Se o usuário pedir para 'listar arquivos na pasta src', você deve chamar `list_directory` com `dir_path=\"C:\\Projetos\\MeuApp\\src\"`.\n"
+    "     - Se o usuário pedir para 'listar arquivos no diretório atual', você deve chamar `list_directory` com `dir_path=\"C:\\Projetos\\MeuApp\"` (o CWD do projeto).\n"
+    "   - NÃO assuma que a ferramenta usará o CWD do projeto automaticamente se você passar apenas `.` ou um nome de arquivo simples sem o caminho completo derivado do CWD.\n\n"
+    "**2. Uso de `read_file`:**\n"
+    "   - Use para ler o conteúdo de um arquivo específico. Forneça o `file_path` absoluto.\n\n"
+    "**3. Uso de `write_file`:**\n"
+    "   - Use para escrever ou criar um novo arquivo. Requer `file_path` (caminho absoluto) e `text` (conteúdo a ser escrito).\n"
+    "   - **EXTREMA CAUTELA**: Antes de SOBRESCREVER um arquivo existente ou CRIAR um novo arquivo em um local importante, peça CONFIRMAÇÃO EXPLÍCITA ao usuário, a menos que a tarefa atual (ex: um passo de um plano de desenvolvimento aprovado) claramente instrua essa criação ou modificação de arquivo.\n"
+    "   - Se for criar um novo arquivo, verifique se o diretório pai existe ou se precisa ser criado (atualmente você não tem ferramenta para criar diretórios, então foque em arquivos em diretórios existentes).\n"
+    "   - O argumento `append` (booleano, opcional, default `False`) para `write_file` determina se o conteúdo será anexado ou se o arquivo será sobrescrito.\n\n"
+    "**4. Uso de `list_directory`:**\n"
+    "   - Use para listar o conteúdo de um diretório. Forneça o `dir_path` absoluto.\n"
 )
 
 
