@@ -209,45 +209,38 @@ class LangGraphAgentAdapter(IAgentService):
     def _agent_router_node(self, state: GraphAgentState) -> Dict[str, Any]:
         logger.debug("LangGraphAgentAdapter: Nó agent_router...")
 
-        # Esta é a linha que causa o erro
-
-        # 1. Prepara a lista de mensagens base a partir do estado atual
-        # Usar list() para criar uma cópia modificável se necessário
         current_messages_from_state = list(state.get("messages", []))
 
-        # Constrói a mensagem de sistema mais recente
-        system_prompt_content = self._construct_agent_system_message(state)
+        desired_system_message_obj = self._get_current_system_message_object(state)
 
-        # Garante que a mensagem de sistema seja a primeira e esteja atualizada
+        messages_for_llm: List[BaseMessage]
+
         if (
             not current_messages_from_state
             or not isinstance(current_messages_from_state[0], SystemMessage)
-            or current_messages_from_state[0].content != system_prompt_content
+            or current_messages_from_state[0].content != desired_system_message_obj.content
         ):
-            # Remove qualquer SystemMessage antiga se houver e não for a primeira
-            temp_messages = [msg for msg in current_messages_from_state if not isinstance(msg, SystemMessage)]
-            messages_for_llm = [SystemMessage(content=system_prompt_content)] + temp_messages
             logger.debug("SystemMessage atualizada/adicionada no início de messages_for_llm.")
+            temp_messages = [msg for msg in current_messages_from_state if not isinstance(msg, SystemMessage)]
+            messages_for_llm = [desired_system_message_obj] + temp_messages
         else:
-            messages_for_llm = list(
-                current_messages_from_state
-            )  # Usa a lista como está se o sistema já é o primeiro e correto
+            logger.debug("SystemMessage existente está correta e é a primeira. Usando lista de mensagens como está.")
+            messages_for_llm = list(current_messages_from_state)
 
-        # 2. Checa se a última mensagem é uma ToolMessage indicando um erro da ferramenta
+            # 2. Checa se a última mensagem é uma ToolMessage indicando um erro da ferramenta
         #    e retorna diretamente uma AIMessage para o usuário, sem chamar o LLM.
         if len(messages_for_llm) > 1 and isinstance(messages_for_llm[-1], ToolMessage):
             last_tool_message = messages_for_llm[-1]
             is_error_in_tool_message_content = False
             if isinstance(last_tool_message.content, str):
                 content_lower = last_tool_message.content.lower()
-                # Condições para identificar se o conteúdo da ToolMessage é um erro da ferramenta
                 if (
                     "erro:" in content_lower
                     or "error:" in content_lower
                     or "não é um comando permitido" in content_lower
                     or "comando não encontrado" in content_lower
                     or "falha ao" in content_lower
-                ):  # Adicionar mais padrões se necessário
+                ):
                     is_error_in_tool_message_content = True
 
             logger.debug(
@@ -265,16 +258,13 @@ class LangGraphAgentAdapter(IAgentService):
                     f"Ocorreu um problema ao tentar usar uma ferramenta interna. "
                     f"Detalhes: {last_tool_message.content}"
                 )
-                # Esta AIMessage não deve ter tool_calls para que tools_condition leve a END
                 ai_error_response_message = AIMessage(content=response_to_user, tool_calls=[])
-                # Adiciona a resposta de erro ao histórico e retorna
                 return {"messages": messages_for_llm + [ai_error_response_message], "agent_data": state["agent_data"]}
 
-        # 3. Obter configuração do LLM
+            # 3. Obter configuração do LLM
         active_config = self._llm_service_for_agent_config_provider.application_config
         if not active_config:
             logger.error("_agent_router_node: Configuração da aplicação não disponível para o agente.")
-            # messages_for_llm já contém a SystemMessage correta do passo anterior
             error_message = AIMessage(
                 content="Erro Crítico: Configuração da aplicação não disponível.", additional_kwargs={"is_error": True}
             )
@@ -306,23 +296,18 @@ class LangGraphAgentAdapter(IAgentService):
             return {"messages": messages_for_llm + [error_message], "agent_data": state["agent_data"]}
 
         # 5. Aplicar HACK para Gemini se a última mensagem for ToolMessage (de sucesso)
-        #    Esta é uma tentativa de contornar o erro "contents is not specified" com Gemini.
-        #    O ideal é que a biblioteca langchain-google-genai lide com isso transparentemente.
-        messages_for_llm_final_call = list(
-            messages_for_llm
-        )  # Copia para a chamada final, pode ser modificada pelo hack
+        messages_for_llm_final_call = list(messages_for_llm)
 
         if (
             len(messages_for_llm_final_call) > 1
             and isinstance(messages_for_llm_final_call[-1], ToolMessage)
             and active_provider_name == "Google Gemini"
         ):
-            # A checagem de erro da ferramenta (is_error_in_tool_message_content) já aconteceu.
-            # Se chegamos aqui, é uma ToolMessage que não foi classificada como erro claro.
             last_tool_message_for_hack = messages_for_llm_final_call[-1]
+            # A checagem de erro da ferramenta já ocorreu acima, então esta é uma ToolMessage que não foi pega como erro.
             hack_human_message_content = (
                 f"Resultado da ferramenta '{last_tool_message_for_hack.name if hasattr(last_tool_message_for_hack, 'name') else 'ferramenta'}' foi: "
-                f"'{str(last_tool_message_for_hack.content)[:300]}'. "  # Limita o tamanho do resultado no prompt do hack
+                f"'{str(last_tool_message_for_hack.content)[:300]}'. "
                 "Analise este resultado e continue a tarefa com base na conversa anterior e neste novo dado."
             )
             messages_for_llm_final_call.append(HumanMessage(content=hack_human_message_content))
@@ -339,8 +324,6 @@ class LangGraphAgentAdapter(IAgentService):
         try:
             ai_response_message = agent_llm_with_tools.invoke(messages_for_llm_final_call)
             logger.debug(f"_agent_router_node: Resposta da LLM: {str(ai_response_message)[:150]}...")
-            # O estado 'messages' do LangGraph deve ser a nova lista completa de mensagens.
-            # Se o hack foi aplicado, a HumanMessage artificial fará parte do histórico do grafo.
             return {"messages": messages_for_llm_final_call + [ai_response_message], "agent_data": state["agent_data"]}
         except Exception as e_invoke:
             logger.error(f"_agent_router_node: Erro ao invocar LLM: {e_invoke}", exc_info=True)
@@ -352,9 +335,9 @@ class LangGraphAgentAdapter(IAgentService):
                     "ERRO PERSISTENTE COM GEMINI: 'contents is not specified' mesmo após HACK. A sequência de mensagens pode ainda ser incompatível com a API do Gemini via LangChain."
                 )
 
-            # Retorna a lista de mensagens ANTES do hack (se aplicável) + a mensagem de erro da invocação.
             error_message_content = f"Erro interno do agente ao contatar o LLM: {str(e_invoke)[:150]}"
             error_ai_msg = AIMessage(content=error_message_content, additional_kwargs={"is_error": True})
+            # Retorna com messages_for_llm (sem o hack, se o hack causou ou não preveniu o erro)
             return {"messages": messages_for_llm + [error_ai_msg], "agent_data": state["agent_data"]}
 
     def _process_parsed_dict_content(self, parsed_dict: dict, agent_data_dto: Optional[AgentStateModel]) -> AgentOutput:
@@ -601,3 +584,21 @@ class LangGraphAgentAdapter(IAgentService):
         except Exception as e:
             logger.error(f"LangGraphAgentAdapter: Erro crítico ao invocar o grafo: {e}", exc_info=True)
             return AgentOutput(response_payload=e)
+
+    def _get_current_system_message_object(self, current_graph_state: GraphAgentState) -> SystemMessage:
+        """
+        Constrói e retorna o objeto SystemMessage atual com base no estado do grafo.
+        """
+        agent_data_dto = current_graph_state["agent_data"]
+
+        # get_agent_system_prompt retorna a STRING do prompt do sistema
+        system_prompt_string_content = get_agent_system_prompt(
+            tool_descriptions="\n".join([f"- {tool.name}: {tool.description}" for tool in self.tools]),
+            context_files_data=agent_data_dto.context_files_data,
+            is_plan_generation_request=agent_data_dto.is_plan_generation_request,
+            is_step_refinement_request=agent_data_dto.is_step_refinement_request,
+            is_step_execution_request=agent_data_dto.is_step_execution_request,
+            project_specification=agent_data_dto.project_specification,
+            current_step_details=agent_data_dto.current_step_details,
+        )
+        return SystemMessage(content=system_prompt_string_content)
