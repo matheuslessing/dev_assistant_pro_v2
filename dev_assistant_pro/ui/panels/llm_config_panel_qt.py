@@ -2,7 +2,7 @@
 import logging
 from typing import Any, Dict, List, Optional, Tuple  # Adicionado List, Tuple
 
-from pydantic.v1 import SecretStr  # Importar SecretStr do Pydantic V1
+from pydantic import SecretStr  # Importar SecretStr do Pydantic V1
 from PyQt6.QtWidgets import (
     QComboBox,
     QFormLayout,

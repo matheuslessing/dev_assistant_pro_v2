@@ -49,35 +49,34 @@ class ConfigContainer(containers.DeclarativeContainer):
     @staticmethod
     # @providers.Singleton
     def _load_allowed_commands() -> Dict[str, Dict[str, Any]]:
-        # Assume-se que containers.py está em dev_assistant_pro/app_logic/
-        # e allowed_commands.json está em dev_assistant_pro/ (ao lado de __main__.py)
-        file_path = Path(__file__).parent.parent / "allowed_commands.json"
+        # Confirme se este caminho está correto para a estrutura do seu projeto:
+        # Se 'containers.py' está em 'dev_assistant_pro/app_logic/'
+        # E 'allowed_commands.json' está em 'dev_assistant_pro/config/'
+        file_path = Path(__file__).resolve().parent.parent / "config" / "allowed_commands.json"
         try:
             with open(file_path, encoding="utf-8") as f:
-                logger.info(f"Carregando allowed_commands.json de {file_path}")
+                logger.info(f"ConfigContainer: Carregando allowed_commands.json de {file_path}")  # Log modificado
                 loaded_data = json.load(f)
-                # Usar cast para assegurar ao MyPy que o tipo é o que esperamos
-                data = cast(Dict[str, Dict[str, Any]], loaded_data)
-                return data
+                # Log para ver o que foi carregado
+                logger.debug(
+                    f"ConfigContainer: Conteúdo de allowed_commands.json (chaves): {list(loaded_data.keys()) if isinstance(loaded_data, dict) else 'Não é um dict'}"
+                )
+                return cast(Dict[str, Dict[str, Any]], loaded_data)
         except FileNotFoundError:
-            logger.error(f"Arquivo allowed_commands.json NÃO ENCONTRADO em {file_path}. Usando mapa vazio.")
-            # Tentar um caminho alternativo comum se o CWD for a raiz do projeto
-            alt_file_path = Path("dev_assistant_pro/allowed_commands.json")
-            try:
-                with open(alt_file_path, encoding="utf-8") as f:
-                    logger.info(f"Carregando allowed_commands.json de {alt_file_path} (alternativo)")
-                    loaded_data = json.load(f)
-                    # Usar cast para assegurar ao MyPy que o tipo é o que esperamos
-                    data = cast(Dict[str, Dict[str, Any]], loaded_data)
-                    return data
-            except Exception as e_alt:
-                logger.error(
-                    f"Falha ao carregar allowed_commands.json de {alt_file_path}: {e_alt}", exc_info=False
-                )  # Menos verboso
-                return {}
+            logger.error(
+                f"ConfigContainer: Arquivo allowed_commands.json NÃO ENCONTRADO em {file_path}. Retornando dicionário vazio."
+            )
+            return cast(Dict[str, Dict[str, Any]], {})
+        except json.JSONDecodeError as e_json:
+            logger.error(
+                f"ConfigContainer: Erro ao decodificar JSON de allowed_commands.json em {file_path}: {e_json}. Retornando dicionário vazio."
+            )
+            return cast(Dict[str, Dict[str, Any]], {})
         except Exception as e:
-            logger.error(f"Falha CRÍTICA ao carregar allowed_commands.json de {file_path}: {e}", exc_info=True)
-            return {}
+            logger.error(
+                f"ConfigContainer: Falha CRÍTICA ao carregar allowed_commands.json de {file_path}: {e}", exc_info=True
+            )
+            return cast(Dict[str, Dict[str, Any]], {})
 
     allowed_commands_map = providers.Singleton(
         _load_allowed_commands  # Passa a referência do método estático

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Type  # Adicionado Type
 
 from langchain_core.tools import BaseTool
-from pydantic.v1 import BaseModel, Field  # Mantido Pydantic V1
+from pydantic import BaseModel, Field  # Mantido Pydantic V1
 
 from dev_assistant_pro.core.domain.ports import ICommandExecutor  # Corrigido import
 

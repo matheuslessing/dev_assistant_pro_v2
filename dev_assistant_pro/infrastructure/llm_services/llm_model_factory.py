@@ -94,7 +94,7 @@ def create_llm_chat_model(provider_name: str, provider_config: LLMProviderConfig
             google_api_key=api_key_str_value,
             temperature=temperature,
             max_output_tokens=max_tokens,  # Gemini usa max_output_tokens
-            convert_system_message_to_human=True,  # Importante para alguns usos do Gemini com LangChain
+            convert_system_message_to_human=False,  # Importante para alguns usos do Gemini com LangChain
             # Outros parâmetros Gemini podem ser adicionados de additional_params
             **{k: v for k, v in additional_params.items() if k not in ["temperature", "max_tokens"]},
         )

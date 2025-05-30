@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Type, Union
 from langchain_core.tools import BaseTool
 
 # Usar Pydantic V1 para os schemas de input da ferramenta, para consistência com LangChain e o resto do projeto
-from pydantic.v1 import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from dev_assistant_pro.core.domain.models import (
     ImplementationStep,  # Este já é Pydantic V1
