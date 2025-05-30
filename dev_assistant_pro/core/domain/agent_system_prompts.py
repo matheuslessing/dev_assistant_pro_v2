@@ -135,38 +135,35 @@ def _get_step_refinement_prompt_string(
         project_specification, current_step_details, current_working_directory, context_files_data
     )
 
-    # Gerar a string JSON para task_to_refine_details_json
-    # Usar model_dump_json(indent=None) para uma string JSON mais compacta e menos propensa a erros de formatação pelo LLM
-    task_details_as_json_string = current_step_details.model_dump_json()  # Pydantic V2. Para V1, seria .json()
+    # Usar model_dump_json para garantir que é uma string JSON válida e compacta.
+    # Escapar aspas dentro da string JSON para que ela possa ser embutida em outra string JSON.
+    task_details_as_json_string_escaped = current_step_details.model_dump_json().replace('"', '\\"')
 
     prompt = (
         f"{AGENT_PERSONA}\n\n"
         "**TAREFA ATUAL OBRIGATÓRIA: REFINAR UM PASSO DE IMPLEMENTAÇÃO.**\n\n"
-        "O usuário solicitou o refinamento do passo de implementação cujos detalhes estão no CONTEXTO abaixo (`current_step_details`).\n"
-        "Para esta tarefa, você **DEVE OBRIGATORIAMENTE** chamar a ferramenta `general_llm_call`.\n"
-        "Ao chamar `general_llm_call`, você **DEVE** fornecer os seguintes argumentos JSON formatados exatamente como descrito:\n"
-        '1.  `"user_message"` (string): Uma instrução concisa para a sub-LLM da ferramenta. Use algo como: '
-        "'Com base nos detalhes do passo fornecido e na especificação do projeto, refine este passo. Expanda a descrição, adicione sub-passos detalhados se apropriado, e mantenha o ID e status originais.'\n"
-        '2.  `"is_refine_task_request"` (booleano): DEVE ser `true`.\n'
-        '3.  `"task_to_refine_details_json"` (string): UMA STRING JSON representando o passo atual a ser refinado. Use EXATAMENTE o seguinte valor (que é o JSON do `current_step_details` do CONTEXTO):\n'
-        f"    ```json\n    {task_details_as_json_string}\n    ```\n"  # O LLM precisa copiar esta string JSON EXATAMENTE.
-        '4.  `"plan_objective_for_refine"` (string): A Especificação do Projeto COMPLETA (o campo `project_specification` do CONTEXTO).\n\n'
-        "**EXEMPLO EXATO DA ESTRUTURA DOS ARGUMENTOS PARA A CHAMADA DA FERRAMENTA `general_llm_call`:**\n"
-        "Seu output para a chamada da ferramenta (o valor de `tool_calls[0].args`) deve ser um JSON como este (substitua os placeholders com os valores reais):\n"
-        "```json\n"
+        "O usuário solicitou o refinamento do passo de implementação (`current_step_details`) fornecido no CONTEXTO.\n"
+        "Para esta tarefa, você **DEVE OBRIGATORIAMENTE** decidir chamar a ferramenta `general_llm_call`.\n"
+        "Sua decisão de chamar a ferramenta deve ser formatada como uma `AIMessage` contendo `tool_calls`. O atributo `tool_calls` deve ser uma lista com um único objeto. Esse objeto deve ter:\n"
+        '  - `name`: "general_llm_call"\n'
+        "  - `args`: UM DICIONÁRIO JSON contendo EXATAMENTE os seguintes quatro campos e seus valores:\n"
+        '    1. `"user_message"` (string): Use o texto: "Com base nos detalhes do passo original e na especificação do projeto, por favor, refine este passo. Expanda a descrição, adicione sub-passos detalhados se fizer sentido, e certifique-se de manter o ID e o status originais do passo no seu resultado."\n'
+        '    2. `"is_refine_task_request"` (booleano): DEVE ser `true`.\n'
+        '    3. `"task_to_refine_details_json"` (string): DEVE SER UMA STRING JSON contendo os detalhes do passo atual a ser refinado. Use EXATAMENTE a seguinte string JSON (que representa o `current_step_details` do CONTEXTO):\n'
+        f'       `"{task_details_as_json_string_escaped}"`\n'  # Instrução para o LLM usar esta string literal
+        '    4. `"plan_objective_for_refine"` (string): DEVE SER A STRING da Especificação do Projeto COMPLETA (o `project_specification` do CONTEXTO).\n\n'
+        "**EXEMPLO DE COMO SUA `AIMessage.tool_calls[0].args` DEVE SE PARECER (substitua os placeholders entre chaves {} com os valores REAIS E COMPLETOS do contexto):**\n"
+        "```json\n"  # Este é o JSON que o *agente principal* deve gerar para os args da ferramenta
         "{{\n"
-        '  "user_message": "Com base nos detalhes do passo fornecido e na especificação do projeto, refine este passo. Expanda a descrição, adicione sub-passos detalhados se apropriado, e mantenha o ID e status originais.",\n'
+        '  "user_message": "Com base nos detalhes do passo original e na especificação do projeto, por favor, refine este passo. Expanda a descrição, adicione sub-passos detalhados se fizer sentido, e certifique-se de manter o ID e o status originais do passo no seu resultado.",\n'
         '  "is_refine_task_request": true,\n'
-        '  "task_to_refine_details_json": "{task_details_as_json_string_EXATO_DO_CONTEXTO}",\n'  # Placeholder para o LLM entender
-        '  "plan_objective_for_refine": "{project_specification_EXATA_DO_CONTEXTO}"\n'  # Placeholder
+        '  "task_to_refine_details_json": "{JSON_STRING_DO_PASSO_ATUAL_COMO_FORNECIDO_ACIMA}",\n'
+        '  "plan_objective_for_refine": "{ESPECIFICACAO_COMPLETA_DO_PROJETO_DO_CONTEXTO}"\n'
         "}}\n"
         "```\n"
-        "**NÃO** tente gerar o `refined_step_data` você mesmo. Apenas chame a ferramenta `general_llm_call` corretamente.\n\n"
-        "APÓS a ferramenta `general_llm_call` ser executada COM SUCESSO e retornar o JSON com `refined_step_data`:\n"
-        "Sua resposta final para o sistema DEVE SER APENAS o conteúdo do dicionário Python presente na chave `refined_step_data`.\n\n"
+        "**NÃO** tente gerar o `refined_step_data` você mesmo. Sua ÚNICA ação é chamar a ferramenta `general_llm_call` com os argumentos JSON formatados CORRETAMENTE como descrito acima.\n\n"
+        "Após a ferramenta `general_llm_call` ser executada e retornar um resultado, o sistema me informará, e então você processará esse resultado.\n\n"
         f"{TOOL_USAGE_INSTRUCTIONS_GENERAL.format(tool_descriptions=tool_descriptions)}\n"
-        # FILE_TOOL_INSTRUCTIONS podem ser menos relevantes se o foco é apenas chamar general_llm_call
-        # f"{FILE_TOOL_INSTRUCTIONS}\n"
         f"{context_str}"
     )
     return prompt
