@@ -4,6 +4,14 @@ import json
 import logging
 from typing import Any, Dict, List, Optional, TypedDict
 
+from langchain_community.tools.file_management import (
+    ListDirectoryTool,
+    ReadFileTool,
+    WriteFileTool,
+)
+
+# FileDeleteTool, # Considerar adicionar depois, com cautela
+# MoveFileTool,   # Considerar adicionar depois
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool as LangChainBaseTool
 from langgraph.graph import END, StateGraph
@@ -20,12 +28,10 @@ from dev_assistant_pro.core.domain.ports import (
     AgentInput,
     AgentOutput,
     IAgentService,
-    ICommandExecutor,
     IFileContextBuilder,
     ILLMService,
 )
 
-from .agent_tools.command_execution_tool_adapter import CommandExecutionToolAdapter
 from .agent_tools.general_llm_tool_adapter import GeneralLLMToolAdapter
 from .llm_model_factory import create_llm_chat_model
 
@@ -101,28 +107,22 @@ class LangGraphAgentAdapter(IAgentService):
         llm_service_for_agent_config_provider: AppState,
         llm_service_for_tool: ILLMService,
         file_context_builder: IFileContextBuilder,
-        command_executor: ICommandExecutor,
-        allowed_commands_map: Dict[str, Any],
     ):
         self._llm_service_for_agent_config_provider = llm_service_for_agent_config_provider
-        self.allowed_commands_map = allowed_commands_map
-        logger.info(
-            f"LangGraphAgentAdapter __init__: allowed_commands_map recebido: {list(self.allowed_commands_map.keys()) if self.allowed_commands_map else 'None ou Vazio'}"
-        )
         self._app_state_ref_for_context = llm_service_for_agent_config_provider
         self._file_context_builder = file_context_builder  # Store injected instance
 
-        logger.info(
-            f"LangGraphAgentAdapter inicializado com allowed_commands_map: {list(self.allowed_commands_map.keys())}"
-        )
+        self.file_management_tools: List[LangChainBaseTool] = [ListDirectoryTool(), ReadFileTool(), WriteFileTool()]
 
-        self.tools: List[LangChainBaseTool] = [
-            CommandExecutionToolAdapter(
-                command_executor=command_executor,
-                allowed_commands_map=self.allowed_commands_map,
-            ),
+        self.tools: List[LangChainBaseTool] = self.file_management_tools + [
             GeneralLLMToolAdapter(llm_service=llm_service_for_tool, file_context_builder=file_context_builder),
         ]
+
+        unique_tools_dict: Dict[str, LangChainBaseTool] = {}
+        for tool in self.tools:
+            if tool.name not in unique_tools_dict:
+                unique_tools_dict[tool.name] = tool
+        self.tools = list(unique_tools_dict.values())
 
         workflow = StateGraph(GraphAgentState)
         workflow.add_node("agent_router", self._agent_router_node)
@@ -174,6 +174,16 @@ class LangGraphAgentAdapter(IAgentService):
                     logger.warning(
                         f"Não foi possível validar current_step_details do input: {e_val}. Detalhes: {step_dict}"
                     )
+        cwd_for_agent_state: Optional[str] = None
+        if active_session and active_session.current_working_directory:
+            cwd_for_agent_state = str(
+                active_session.current_working_directory.resolve()
+            )  # Usar resolve() para caminho absoluto
+            logger.info(
+                f"_prepare_graph_initial_state: CWD da sessão ativa para o agente: {cwd_for_agent_state}"
+            )  # Adicionar Log
+        else:
+            logger.info("_prepare_graph_initial_state: Nenhum CWD na sessão ativa ou sessão inativa.")
 
         agent_data_payload = AgentStateModel(
             messages=[],
@@ -183,6 +193,7 @@ class LangGraphAgentAdapter(IAgentService):
             is_step_execution_request=(agent_input_dto.intent == "execute_implementation_step"),
             project_specification=project_spec_from_input,
             current_step_details=current_step_from_input,
+            current_working_directory=cwd_for_agent_state,
         )
 
         initial_graph_state: GraphAgentState = {
@@ -203,6 +214,8 @@ class LangGraphAgentAdapter(IAgentService):
             is_step_execution_request=agent_data_dto.is_step_execution_request,
             project_specification=agent_data_dto.project_specification,
             current_step_details=agent_data_dto.current_step_details,
+            current_working_directory=agent_data_dto.current_working_directory,
+            is_file_suggestion_request=agent_data_dto.is_file_suggestion_request,
         )
         return SystemMessage(content=system_prompt_content)
 
@@ -304,12 +317,25 @@ class LangGraphAgentAdapter(IAgentService):
             and active_provider_name == "Google Gemini"
         ):
             last_tool_message_for_hack = messages_for_llm_final_call[-1]
-            # A checagem de erro da ferramenta já ocorreu acima, então esta é uma ToolMessage que não foi pega como erro.
-            hack_human_message_content = (
-                f"Resultado da ferramenta '{last_tool_message_for_hack.name if hasattr(last_tool_message_for_hack, 'name') else 'ferramenta'}' foi: "
-                f"'{str(last_tool_message_for_hack.content)[:300]}'. "
-                "Analise este resultado e continue a tarefa com base na conversa anterior e neste novo dado."
+            tool_name_for_hack = (
+                last_tool_message_for_hack.name if hasattr(last_tool_message_for_hack, "name") else "ferramenta"
             )
+            tool_content_for_hack = str(last_tool_message_for_hack.content)
+
+            # Instrução mais clara para o LLM sobre como processar a saída do comando de listagem
+            if "listar arquivos" in tool_name_for_hack.lower():  # Type[Ignore]
+                hack_human_message_content = (
+                    f"A ferramenta '{tool_name_for_hack}' foi executada e listou os arquivos/pastas. "
+                    f"A saída bruta da ferramenta é:\n```text\n{tool_content_for_hack[:1500]}\n```\n"  # Limita o tamanho da saída bruta no prompt
+                    "Por favor, analise esta saída, ignore cabeçalhos e informações de volume, e me diga quais são os principais arquivos e pastas listados. "
+                    "Depois, prossiga com a tarefa original com base na conversa anterior e nesta listagem de arquivos."
+                )
+            else:  # Para outras ferramentas, uma mensagem mais genérica
+                hack_human_message_content = (
+                    f"Resultado da ferramenta '{tool_name_for_hack}' recebido. "
+                    f"Conteúdo do resultado (resumido): {tool_content_for_hack[:300]}. "
+                    "Analise este resultado e continue a tarefa com base na conversa anterior e neste novo dado."
+                )
             messages_for_llm_final_call.append(HumanMessage(content=hack_human_message_content))
             logger.warning(
                 f"_agent_router_node: GEMINI HACK aplicado. Adicionada HumanMessage artificial após ToolMessage: "
@@ -591,14 +617,15 @@ class LangGraphAgentAdapter(IAgentService):
         """
         agent_data_dto = current_graph_state["agent_data"]
 
-        # get_agent_system_prompt retorna a STRING do prompt do sistema
         system_prompt_string_content = get_agent_system_prompt(
             tool_descriptions="\n".join([f"- {tool.name}: {tool.description}" for tool in self.tools]),
             context_files_data=agent_data_dto.context_files_data,
             is_plan_generation_request=agent_data_dto.is_plan_generation_request,
             is_step_refinement_request=agent_data_dto.is_step_refinement_request,
             is_step_execution_request=agent_data_dto.is_step_execution_request,
+            is_file_suggestion_request=agent_data_dto.is_file_suggestion_request,
             project_specification=agent_data_dto.project_specification,
             current_step_details=agent_data_dto.current_step_details,
+            current_working_directory=agent_data_dto.current_working_directory,
         )
         return SystemMessage(content=system_prompt_string_content)

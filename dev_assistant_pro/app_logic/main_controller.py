@@ -82,7 +82,6 @@ class MainController:
         plan_service: ImplementationPlanService,
         step_exec_service: StepExecutionService,
         agent_service: IAgentService,
-        allowed_commands_map: Dict[str, Any],  # Modificado
     ):
         self._qt_app = qt_application
         self._app_state = app_state
@@ -92,7 +91,6 @@ class MainController:
         self._plan_service = plan_service
         self._step_exec_service = step_exec_service
         self._agent_service = agent_service
-        self._allowed_commands_map = allowed_commands_map  # Modificado
         self.main_window: Optional[MainWindow] = None
         self._is_shutting_down = False
         self._active_threads: List[QThread] = []
@@ -148,18 +146,6 @@ class MainController:
         self._connect_ui_signals()
         self._connect_app_state_listeners()
 
-        # Configurar CommandRunnerPanel com os comandos permitidos
-        if self.main_window and self.main_window.ui_manager:
-            settings_tab_panel = self.main_window.ui_manager.get_settings_tab_panel()
-            if settings_tab_panel and settings_tab_panel.command_runner_panel:
-                settings_tab_panel.command_runner_panel.load_allowed_commands(self._allowed_commands_map)
-            elif settings_tab_panel:  # Se settings_tab_panel existe mas command_runner_panel não
-                logger.warning(
-                    "CommandRunnerPanel não encontrado no SettingsTabPanel para carregar configurações de comando."
-                )
-            else:
-                logger.warning("SettingsTabPanel não encontrado para configurar CommandRunnerPanel.")
-
         current_app_cfg = self._app_state.application_config
         if (
             current_app_cfg
@@ -199,10 +185,6 @@ class MainController:
         app_signals.add_manual_sub_step_requested.connect(self._handle_add_manual_sub_step)
         app_signals.refine_step_with_agent_requested.connect(self._handle_refine_step_request_sync_wrapper)
         app_signals.execute_step_with_agent_requested.connect(self._handle_execute_step_request_sync_wrapper)
-
-        # Sinais do CommandRunnerPanel
-        app_signals.command_execution_requested.connect(self._handle_command_execution_sync_wrapper)
-        app_signals.command_cancel_requested.connect(self._handle_command_cancel)
 
         # Sinais de Configuração Geral
         app_signals.save_application_config_requested.connect(self._handle_save_all_config_and_state)
@@ -578,96 +560,6 @@ class MainController:
             self._finalize_ui_after_async_task(error=e)
 
         self._run_coroutine_in_thread(coro, on_finished, on_error)
-
-    def _handle_command_execution_sync_wrapper(self, sender: Any, **kwargs: Any):
-        cmd_details = kwargs.get("cmd_details")
-        param_value = kwargs.get("param_value")
-        if not isinstance(cmd_details, dict):
-            logger.error(f"cmd_details inválido: {cmd_details}")
-            return
-
-        logger.info(
-            f"MainController: Executando comando: {cmd_details.get('cmd')} com param: {param_value}. Sender: {sender}"
-        )
-
-        command_name_for_user = cmd_details.get("description", cmd_details.get("cmd", ["Comando Desconhecido"])[0])
-        user_message = f"Por favor, execute o comando: {command_name_for_user}."
-        if param_value:
-            user_message += f" Use o parâmetro: '{param_value}'."
-
-        self._session_service.add_message_to_active_session(ChatMessage(sender="Você", content=user_message))
-
-        cmd_panel = None
-        if self.main_window and self.main_window.ui_manager:
-            settings_panel = self.main_window.ui_manager.get_settings_tab_panel()
-            if settings_panel and hasattr(settings_panel, "command_runner_panel"):
-                cmd_panel = settings_panel.command_runner_panel
-
-        if cmd_panel and hasattr(cmd_panel, "set_execution_state"):
-            cmd_panel.set_execution_state(True)
-        else:
-            logger.warning("Não foi possível encontrar CommandRunnerPanel para atualizar UI de execução.")
-
-        # --- INÍCIO DA SUGESTÃO ---
-        self._app_state.agent_is_busy = True
-        self._app_state.add_status_bar_message(
-            f"Agente processando comando: {command_name_for_user[:30]}...", clear_after=None
-        )
-        if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
-            self.main_window.ui_manager.chat_panel.set_input_enabled(False)  # Desabilitar chat input também
-        # --- FIM DA SUGESTÃO ---
-
-        coro = self._process_user_chat_async(user_message)  # Reutilizar fluxo de chat
-
-        @QtSlot(object)
-        def on_finished(agent_output: AgentOutput):
-            self._process_agent_output_for_chat(agent_output)
-
-            # --- INÍCIO DA SUGESTÃO (no on_finished) ---
-            self._app_state.agent_is_busy = False
-            self._app_state.add_status_bar_message("Comando processado pelo agente.", clear_after=3000)
-            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
-                self.main_window.ui_manager.chat_panel.set_input_enabled(True)  # Reabilitar chat
-            # --- FIM DA SUGESTÃO ---
-
-            # self._finalize_ui_after_async_task() # Removido pois a lógica está mais explícita acima
-            if cmd_panel and hasattr(cmd_panel, "set_execution_state"):
-                cmd_panel.set_execution_state(False)
-
-        @QtSlot(Exception)
-        def on_error(e: Exception):
-            logger.error(f"Erro ao executar comando via agente: {e}", exc_info=True)
-            self._session_service.add_message_to_active_session(
-                ChatMessage(sender="Assistente", content=f"Erro ao executar comando: {e}", is_error=True)
-            )
-
-            # --- INÍCIO DA SUGESTÃO (no on_error) ---
-            self._app_state.agent_is_busy = False
-            self._app_state.add_status_bar_message(f"Erro no comando: {str(e)[:50]}", clear_after=5000)
-            if self.main_window and self.main_window.ui_manager and self.main_window.ui_manager.chat_panel:
-                self.main_window.ui_manager.chat_panel.set_input_enabled(True)  # Reabilitar chat
-            # --- FIM DA SUGESTÃO ---
-
-            # self._finalize_ui_after_async_task(error=e) # Removido pois a lógica está mais explícita acima
-            if cmd_panel and hasattr(cmd_panel, "set_execution_state"):
-                cmd_panel.set_execution_state(False)
-
-        self._run_coroutine_in_thread(coro, on_finished, on_error)
-
-    def _handle_command_cancel(self, sender: Any, **kwargs: Any) -> None:
-        logger.info(f"MainController: Solicitação para cancelar comando. Sender: {sender}, Kwargs: {kwargs}")
-        # TODO: Implementar lógica de cancelamento de comando.
-        # Isso pode envolver:
-        # 1. Notificar o ICommandExecutor (SubprocessCommandExecutor) para matar o processo.
-        # 2. Notificar o IAgentService se um agente estiver envolvido em uma tarefa longa de comando.
-        # 3. Atualizar a UI (ex: reabilitar botões, mostrar mensagem de cancelamento).
-        # Por agora, apenas log e mensagem na status bar.
-        self._app_state.add_status_bar_message(
-            "Funcionalidade de cancelamento de comando (via UI) pendente.", clear_after=3000
-        )
-        # Se o comando estava sendo executado por um agente (via _process_user_chat_async),
-        # o cancelamento de threads/tasks asyncio é complexo.
-        # Se o comando é direto via SubprocessCommandExecutor, este precisa de um método cancel.
 
     def _handle_save_all_config_and_state(self, sender: Any, **kwargs: Any) -> None:
         from_quit = kwargs.get("from_quit", False)

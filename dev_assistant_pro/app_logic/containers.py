@@ -1,8 +1,5 @@
 # dev_assistant_pro/app_logic/containers.py
-import json  # Adicionado
 import logging
-from pathlib import Path  # Adicionado
-from typing import Any, Dict, cast
 
 from dependency_injector import containers, providers
 from sqlalchemy import Engine, create_engine
@@ -24,7 +21,6 @@ from dev_assistant_pro.core.use_cases.manage_chat_session_service import ManageC
 from dev_assistant_pro.core.use_cases.project_specification_service import ProjectSpecificationService
 from dev_assistant_pro.core.use_cases.step_execution_service import StepExecutionService
 from dev_assistant_pro.infrastructure.external_services.file_context_builder_impl import FileContextBuilderImpl
-from dev_assistant_pro.infrastructure.external_services.subprocess_command_executor import SubprocessCommandExecutor
 from dev_assistant_pro.infrastructure.llm_services.langchain_llm_service_adapter import LangChainLLMServiceAdapter
 from dev_assistant_pro.infrastructure.llm_services.langgraph_agent_adapter import LangGraphAgentAdapter
 from dev_assistant_pro.infrastructure.persistence.sqlalchemy_application_config_repository import (
@@ -46,42 +42,6 @@ class ConfigContainer(containers.DeclarativeContainer):
 
     db_url = providers.Object("sqlite:///./dev_assistant_pro_v2.db")
 
-    @staticmethod
-    # @providers.Singleton
-    def _load_allowed_commands() -> Dict[str, Dict[str, Any]]:
-        # Confirme se este caminho está correto para a estrutura do seu projeto:
-        # Se 'containers.py' está em 'dev_assistant_pro/app_logic/'
-        # E 'allowed_commands.json' está em 'dev_assistant_pro/config/'
-        file_path = Path(__file__).resolve().parent.parent / "config" / "allowed_commands.json"
-        try:
-            with open(file_path, encoding="utf-8") as f:
-                logger.info(f"ConfigContainer: Carregando allowed_commands.json de {file_path}")  # Log modificado
-                loaded_data = json.load(f)
-                # Log para ver o que foi carregado
-                logger.debug(
-                    f"ConfigContainer: Conteúdo de allowed_commands.json (chaves): {list(loaded_data.keys()) if isinstance(loaded_data, dict) else 'Não é um dict'}"
-                )
-                return cast(Dict[str, Dict[str, Any]], loaded_data)
-        except FileNotFoundError:
-            logger.error(
-                f"ConfigContainer: Arquivo allowed_commands.json NÃO ENCONTRADO em {file_path}. Retornando dicionário vazio."
-            )
-            return cast(Dict[str, Dict[str, Any]], {})
-        except json.JSONDecodeError as e_json:
-            logger.error(
-                f"ConfigContainer: Erro ao decodificar JSON de allowed_commands.json em {file_path}: {e_json}. Retornando dicionário vazio."
-            )
-            return cast(Dict[str, Dict[str, Any]], {})
-        except Exception as e:
-            logger.error(
-                f"ConfigContainer: Falha CRÍTICA ao carregar allowed_commands.json de {file_path}: {e}", exc_info=True
-            )
-            return cast(Dict[str, Dict[str, Any]], {})
-
-    allowed_commands_map = providers.Singleton(
-        _load_allowed_commands  # Passa a referência do método estático
-    )
-
 
 class DatabaseContainer(containers.DeclarativeContainer):
     config = providers.DependenciesContainer()
@@ -92,8 +52,6 @@ class DatabaseContainer(containers.DeclarativeContainer):
 class InfrastructureContainer(containers.DeclarativeContainer):
     db_session_factory_inj = providers.Dependency(instance_of=sessionmaker)
     app_state_inj = providers.Dependency(instance_of=AppState)
-    allowed_commands_map_inj = providers.Dependency(instance_of=dict)  # Injetar o mapa de comandos
-    _allowed_commands_map_provider_inj = providers.Dependency(instance_of=providers.Provider)
 
     application_config_repository_impl = providers.Factory(
         SQLAlchemyApplicationConfigRepository, session_factory=db_session_factory_inj
@@ -107,23 +65,14 @@ class InfrastructureContainer(containers.DeclarativeContainer):
     file_context_builder_impl = providers.Factory(
         FileContextBuilderImpl, console_message_callback=console_message_callback_provider
     )
-    command_executor_impl = providers.Factory(
-        SubprocessCommandExecutor, console_message_callback=console_message_callback_provider
-    )
-    llm_service_impl = providers.Factory(LangChainLLMServiceAdapter, app_state=app_state_inj)
 
-    _resolved_allowed_commands_map_dict = providers.Callable(
-        lambda map_provider: map_provider(),  # Chama o provedor para obter o valor (o dict)
-        map_provider=_allowed_commands_map_provider_inj,
-    )
+    llm_service_impl = providers.Factory(LangChainLLMServiceAdapter, app_state=app_state_inj)
 
     agent_service_impl = providers.Factory(
         LangGraphAgentAdapter,
         llm_service_for_agent_config_provider=app_state_inj,
         llm_service_for_tool=llm_service_impl,
         file_context_builder=file_context_builder_impl,
-        command_executor=command_executor_impl,
-        allowed_commands_map=_resolved_allowed_commands_map_dict,  # Usar o mapa injetado
     )
 
 
@@ -170,7 +119,6 @@ class ApplicationContainer(containers.DeclarativeContainer):
         InfrastructureContainer,
         db_session_factory_inj=db_container.session_factory,
         app_state_inj=app_state_singleton,
-        _allowed_commands_map_provider_inj=config_container.provided.allowed_commands_map,
     )
     core_container = providers.Container(
         CoreContainer,
@@ -178,7 +126,6 @@ class ApplicationContainer(containers.DeclarativeContainer):
         chat_session_repo_port=infra_container.chat_session_repository_impl,
         llm_service_port_inj=infra_container.llm_service_impl,
         file_context_builder_port_inj=infra_container.file_context_builder_impl,
-        command_executor_port_inj=infra_container.command_executor_impl,
         agent_service_port_inj=infra_container.agent_service_impl,
         app_state_core_inj=app_state_singleton,
     )

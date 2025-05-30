@@ -42,24 +42,6 @@ def run_application():
         )  # Chama o provider para obter a instância de ConfigContainer
         logger.debug(f"Tipo de config_container_instance: {type(config_container_instance)}")
 
-        logger.debug("Tentando obter o provedor allowed_commands_map da instância de ConfigContainer...")
-        map_provider_object = (
-            config_container_instance.allowed_commands_map
-        )  # Acessa o atributo que é o Singleton provider
-        logger.debug(f"Tipo de map_provider_object: {type(map_provider_object)}")
-
-        logger.debug("Tentando chamar o map_provider_object para obter o dicionário...")
-        actual_allowed_commands_map_dict = (
-            map_provider_object()
-        )  # Chama o Singleton provider para obter o valor (o dict)
-        logger.debug(f"Tipo de actual_allowed_commands_map_dict: {type(actual_allowed_commands_map_dict)}")
-        if isinstance(actual_allowed_commands_map_dict, dict):
-            logger.debug(
-                f"Conteúdo de actual_allowed_commands_map_dict (primeiros 100 chars): {str(actual_allowed_commands_map_dict)[:100]}"
-            )
-        else:
-            logger.error("actual_allowed_commands_map_dict NÃO é um dicionário!")  # Obter o mapa
-
         main_controller = MainController(
             qt_application=qt_app,
             app_state=app_state_instance,
@@ -69,7 +51,6 @@ def run_application():
             plan_service=di_container.core_container.implementation_plan_service(),
             step_exec_service=di_container.core_container.step_execution_service(),
             agent_service=di_container.core_container.agent_service_port_inj(),
-            allowed_commands_map=actual_allowed_commands_map_dict,  # Passar o mapa
         )
         logger.info("MainController criado e inicializado.")
 

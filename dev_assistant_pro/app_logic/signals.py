@@ -39,12 +39,6 @@ execute_step_with_agent_requested = signal(
     "ui-execute-step-with-agent-requested"
 )  # Args: step_id: str, step_title: str, step_description: str, project_spec: str
 
-# CommandRunnerPanel
-command_execution_requested = signal(
-    "ui-command-execution-requested"
-)  # Args: command_key: str (ou cmd_details DTO), param_value: Optional[str]
-command_cancel_requested = signal("ui-command-cancel-requested")  # No Args
-
 # LLMConfigPanel / Configurações Gerais
 llm_config_changed_in_ui = signal("ui-llm-config-changed")  # Args: provider_name: str, params: Dict
 save_application_config_requested = signal(
@@ -69,11 +63,6 @@ active_session_loaded = signal("app-active-session-loaded")  # Args: session: Ch
 # Sinal para adicionar mensagem ao console da UI (se não usar AppState diretamente)
 # console_message_added = signal('app-console-message-added') # Args: message: ConsoleMessageDTO
 # (AppState já tem um mecanismo de listener para isso)
-
-# Sinal para quando o processo de um comando termina
-command_execution_finished = signal(
-    "app-command-execution-finished"
-)  # Args: event: CommandOutputEventDTO (com type='exit_code')
 
 # Sinal para indicar que o agente começou/terminou de processar
 # (AppState.agent_is_busy já cobre isso com listeners)

@@ -137,14 +137,15 @@ class AgentToolCallResponse(BaseModel):
 
 
 class AgentStateModel(BaseModel):
-    messages: List[Any]  # LangChain BaseMessage. Pydantic V2 é melhor com tipos genéricos.
-    # Para maior rigor, você criaria wrappers Pydantic para mensagens LangChain.
+    messages: List[Any]
     context_files_data: List[FileContextItem] = Field(default_factory=list)
     is_plan_generation_request: bool = False
     is_step_refinement_request: bool = False
     is_step_execution_request: bool = False
+    is_file_suggestion_request: bool = False  # <<< ADICIONE ESTA LINHA
     project_specification: Optional[str] = None
     current_step_details: Optional[ImplementationStep] = None
+    current_working_directory: Optional[str] = None
 
 
 class ConsoleMessage(BaseModel):
