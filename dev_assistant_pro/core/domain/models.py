@@ -142,7 +142,7 @@ class AgentStateModel(BaseModel):
     is_plan_generation_request: bool = False
     is_step_refinement_request: bool = False
     is_step_execution_request: bool = False
-    is_file_suggestion_request: bool = False  # <<< ADICIONE ESTA LINHA
+    is_file_suggestion_request: bool = False
     project_specification: Optional[str] = None
     current_step_details: Optional[ImplementationStep] = None
     current_working_directory: Optional[str] = None
