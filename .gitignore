@@ -142,3 +142,5 @@ cython_debug/
 
 # Arquivos de configuração local
 .env.*.local
+dev_assistant_pro/resources/fonts/MaterialSymbolsOutlined.ttf
+dev_assistant_pro/resources/fonts/MaterialSymbolsOutlined.ttf

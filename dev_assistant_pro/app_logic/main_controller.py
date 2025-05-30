@@ -1,32 +1,24 @@
-# dev_assistant_pro/app_logic/main_controller.py
-import asyncio  # Mantido para os handlers que permanecem async
-import json
+import asyncio
+import json  # Assegure-se que json está importado se usado.
 import logging
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple  # Adicionado TYPE_CHECKING
 
-# from PySide6.QtWidgets import QApplication, QMessageBox, QDialog
-# Worker para corrotinas
-from PyQt6.QtCore import QObject, QThread  # Adicionado QModelIndex  # Adicionado QTimer
+from PyQt6.QtCore import QObject, QThread
 from PyQt6.QtCore import pyqtSignal as QtSignal
 from PyQt6.QtCore import pyqtSlot as QtSlot
+from PyQt6.QtWidgets import QApplication, QDialog, QMessageBox
 
-# Qt Imports
-from PyQt6.QtWidgets import QApplication, QDialog, QMessageBox  # Adicionado QDialog
-
-# AppState e Sinais
 from dev_assistant_pro.app_logic.app_state import AppState
-
-# DTOs e Interfaces de Serviço do Core
 from dev_assistant_pro.core.domain.models import (
     AgentInput,
     AgentOutput,
     ApplicationConfig,
     ChatMessage,
     DevelopmentPlan,
-    ImplementationStep,  # Adicionado
+    ImplementationStep,
     LLMProviderConfig,
 )
 from dev_assistant_pro.core.domain.ports import IAgentService
@@ -37,17 +29,15 @@ from dev_assistant_pro.core.use_cases.manage_application_configuration_service i
 from dev_assistant_pro.core.use_cases.manage_chat_session_service import ManageChatSessionService
 from dev_assistant_pro.core.use_cases.project_specification_service import ProjectSpecificationService
 from dev_assistant_pro.core.use_cases.step_execution_service import StepExecutionService
-from dev_assistant_pro.ui.dialogs.edit_task_dialog_qt import EditTaskDialogQt  # Importar o diálogo
+from dev_assistant_pro.ui.dialogs.edit_task_dialog_qt import EditTaskDialogQt
+from dev_assistant_pro.ui.dialogs.objective_editor_dialog_qt import ObjectiveEditorDialogQt
 from dev_assistant_pro.ui.dialogs.welcome_dialog_qt import WelcomeDialogQt
-
-# UI Imports
 from dev_assistant_pro.ui.main_window import MainWindow
 
-from ..ui.dialogs.objective_editor_dialog_qt import ObjectiveEditorDialogQt
 from . import signals as app_signals
 
 
-class CoroutineWorker(QObject):  # Definição do CoroutineWorker como antes
+class CoroutineWorker(QObject):
     finished = QtSignal(object)
     error = QtSignal(Exception)
 
@@ -91,6 +81,7 @@ class MainController:
         self._plan_service = plan_service
         self._step_exec_service = step_exec_service
         self._agent_service = agent_service
+        # Use a string para a anotação de tipo se MainWindow for importado apenas em TYPE_CHECKING
         self.main_window: Optional[MainWindow] = None
         self._is_shutting_down = False
         self._active_threads: List[QThread] = []

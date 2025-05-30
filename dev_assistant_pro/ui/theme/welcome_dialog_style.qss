@@ -1,0 +1,158 @@
+/* dev_assistant_pro/ui/theme/welcome_dialog_style.qss */
+
+QDialog#WelcomeDialog {
+    background-color: #2F3136; /* COLOR_BACKGROUND_DIALOG */
+    /* Usar FONT_FAMILY_ICONS primeiro, depois FONT_FAMILY_PRIMARY para fallback */
+    /* Isso não pode ser feito diretamente no QSS importando de Python. */
+    /* Defina explicitamente aqui, garantindo que "Material Symbols Outlined" (ou o nome correto) venha primeiro. */
+    font-family: "Material Symbols Outlined", "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif;
+}
+
+QLabel#TitleLabel {
+    color: #DCDDDE;
+    font-size: 22pt;
+    font-weight: bold;
+    padding-bottom: 10px;
+    qproperty-alignment: 'AlignCenter';
+}
+
+QLabel#RecentProjectsLabel {
+    color: #DCDDDE;
+    font-size: 11pt;
+    font-weight: bold;
+    padding-top: 10px;
+}
+
+QPushButton#NewProjectButton,
+QPushButton#ImportProjectButton,
+QPushButton#ExitButton,
+QPushButton#OpenRecentButton {
+    /* A font-family aqui garante que o ícone seja renderizado pela fonte de ícones */
+    /* O nome da fonte de ícones deve ser o primeiro na lista. */
+    color: #DCDDDE; /* Cor padrão do texto/ícone para botões secundários/exit */
+    border-radius: 5px;
+    border: 1px solid #36393F; /* Borda padrão sutil */
+    padding-top: 5px; /* Ajustes de padding podem ser necessários */
+    padding-bottom: 5px;
+    padding-left: 10px;
+    padding-right: 15px;
+}
+
+QPushButton#NewProjectButton,
+QPushButton#ImportProjectButton {
+    background-color: #5865F2;
+    color: #FFFFFF; /* Texto/ícone branco para botões de destaque */
+    font-size: 11pt;
+    font-weight: bold;
+    border: none;
+}
+QPushButton#NewProjectButton:hover,
+QPushButton#ImportProjectButton:hover {
+    background-color: #4B57D1;
+}
+QPushButton#NewProjectButton:pressed,
+QPushButton#ImportProjectButton:pressed {
+    background-color: #404ABF;
+}
+
+QPushButton#OpenRecentButton {
+    background-color: #40444B;
+    font-size: 10pt;
+}
+QPushButton#OpenRecentButton:hover {
+    background-color: #4F545C;
+}
+QPushButton#OpenRecentButton:pressed {
+    background-color: #5E656E;
+}
+QPushButton#OpenRecentButton:disabled {
+    background-color: #2A2D31;
+    color: #4F545C;
+    border: 1px solid #2A2D31;
+}
+
+QPushButton#ExitButton {
+    background-color: transparent;
+    color: #B9BBBE; /* Texto/ícone mais sutil */
+    border: 1px solid #202225;
+    font-size: 10pt;
+}
+QPushButton#ExitButton:hover {
+    background-color: #36393F;
+    color: #F04747; /* Ícone/texto vermelho no hover */
+}
+QPushButton#ExitButton:pressed {
+    background-color: #202225;
+    color: #F04747;
+}
+
+QListWidget#RecentProjectsList {
+    background-color: #202225;
+    border: 1px solid #36393F;
+    border-radius: 5px;
+    color: #DCDDDE;
+    font-size: 10pt;
+    padding: 5px;
+    /* A font-family aqui geralmente é para o texto dos itens, não para ícones dentro dos itens */
+    font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif;
+}
+QListWidget#RecentProjectsList::item {
+    padding: 8px 5px;
+    border-radius: 3px;
+    color: #DCDDDE;
+}
+QListWidget#RecentProjectsList::item:selected {
+    background-color: #5865F2;
+    color: #FFFFFF;
+    border: none;
+}
+QListWidget#RecentProjectsList::item:hover:!selected {
+    background-color: #36393F;
+    color: #DCDDDE;
+}
+
+QDialog QLineEdit {
+    background-color: #202225;
+    border: 1px solid #36393F;
+    border-radius: 4px;
+    padding: 8px;
+    color: #DCDDDE;
+    font-size: 10pt;
+    font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue, Arial, sans-serif";
+}
+QDialog QLineEdit:focus {
+    border: 1px solid #5865F2;
+}
+
+QDialogButtonBox QPushButton {
+    background-color: #40444B;
+    color: #DCDDDE;
+    font-size: 10pt;
+    padding: 8px 20px;
+    min-width: 70px;
+    border-radius: 5px; /* Adicionado para consistência */
+    border: 1px solid #36393F; /* Adicionado para consistência */
+    /* A fonte de ícones não é necessária aqui, a menos que você coloque ícones nos botões OK/Cancel */
+    font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif;
+}
+QDialogButtonBox QPushButton:hover {
+    background-color: #4F545C;
+}
+QDialogButtonBox QPushButton:pressed {
+    background-color: #5E656E;
+}
+QDialogButtonBox QPushButton[text="OK"],
+QDialogButtonBox QPushButton[text="&OK"] {
+    background-color: #5865F2;
+    color: #FFFFFF;
+    font-weight: bold;
+    border: none; /* Sem borda para botão de destaque */
+}
+QDialogButtonBox QPushButton[text="OK"]:hover,
+QDialogButtonBox QPushButton[text="&OK"]:hover {
+    background-color: #4B57D1;
+}
+QDialogButtonBox QPushButton[text="OK"]:pressed,
+QDialogButtonBox QPushButton[text="&OK"]:pressed {
+    background-color: #404ABF;
+}

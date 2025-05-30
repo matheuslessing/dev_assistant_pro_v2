@@ -1,13 +1,16 @@
 # dev_assistant_pro/ui/dialogs/welcome_dialog_qt.py
 import logging
-import os  # Para os.path.basename
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from PyQt6.QtCore import Qt
-
-# Qt Imports
+from PyQt6.QtCore import Qt  # QSize não é mais necessário aqui se não usarmos setIconSize
+from PyQt6.QtGui import (  # QFont e QIcon não são mais para ícones de fonte, mas QIcon para ícone da janela
+    QColor,
+    QPalette,
+)
 from PyQt6.QtWidgets import (
+    QApplication,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -23,143 +26,222 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from dev_assistant_pro.core.domain.models import ChatSession  # DTO
-
-# from PySide6.QtWidgets import (
-#     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit,
-#     QListWidget, QListWidgetItem, QFileDialog, QMessageBox, QDialogButtonBox,
-#     QSizePolicy
-# )
-# from PySide6.QtCore import Qt, Signal as pyqtSignal
-# Serviços e DTOs
-from dev_assistant_pro.core.use_cases.manage_chat_session_service import ManageChatSessionService
+from dev_assistant_pro.core.domain.models import ChatSession
+from dev_assistant_pro.core.use_cases.manage_chat_session_service import (
+    ManageChatSessionService,
+)
+from dev_assistant_pro.ui.theme import constants as theme_constants
+from dev_assistant_pro.ui.theme import material_symbols
 
 logger = logging.getLogger("DevAssistantApp.UI.Dialog")
 
 
-class WelcomeDialogQt(QDialog):
-    # Sinais Blinker podem ser usados aqui se preferir desacoplar do MainController,
-    # mas como o MainController já instancia e chama get_user_choice,
-    # retornar valores diretamente é mais simples para um diálogo modal.
+def load_qss(qss_file_path: Path) -> str:
+    try:
+        with qss_file_path.open("r", encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        logger.warning(f"Arquivo QSS não encontrado: {qss_file_path}")
+    except Exception as e:
+        logger.error(f"Erro ao ler arquivo QSS {qss_file_path}: {e}", exc_info=True)
+    return ""
 
-    def __init__(self, session_service: ManageChatSessionService, parent: Optional[QWidget] = None):  # type: ignore
+
+class WelcomeDialogQt(QDialog):
+    def __init__(
+        self,
+        session_service: ManageChatSessionService,
+        parent: Optional[QWidget] = None,
+    ):
         super().__init__(parent)
         self._session_service = session_service
-
-        self.user_choice_action: Optional[str] = None  # "new_session", "open_session", "exit"
+        self.user_choice_action: Optional[str] = None
         self.choice_details: Dict[str, Any] = {}
 
+        self.setObjectName("WelcomeDialog")
         self.setWindowTitle("Bem-vindo ao Dev Assistant Pro")
-        self.setMinimumSize(600, 450)
-        self.setModal(True)  # Bloqueia a janela principal
+        self.setMinimumSize(620, 500)
+        self.setModal(True)
 
         self._setup_ui()
+        self._apply_styles()
         self._load_recent_sessions()
+        self._setup_button_texts_with_icons()  # Renomeado
 
     def _setup_ui(self):
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(20, 20, 20, 20)
-        main_layout.setSpacing(15)
+        main_layout.setContentsMargins(
+            int(theme_constants.PADDING_DIALOG_GENERAL.replace("px", "")),
+            int(theme_constants.PADDING_DIALOG_GENERAL.replace("px", "")),
+            int(theme_constants.PADDING_DIALOG_GENERAL.replace("px", "")),
+            int(theme_constants.PADDING_DIALOG_GENERAL.replace("px", "")),
+        )
+        main_layout.setSpacing(int(theme_constants.SPACING_DIALOG_LAYOUT_GENERAL.replace("px", "")))
 
         title_label = QLabel("Dev Assistant Pro")
-        title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title_font = title_label.font()
-        title_font.setPointSize(18)
-        title_font.setBold(True)
-        title_label.setFont(title_font)
+        title_label.setObjectName("TitleLabel")
         main_layout.addWidget(title_label)
 
-        # --- Botões de Ação Principal ---
         actions_layout = QHBoxLayout()
-        actions_layout.setSpacing(10)
+        actions_layout.setSpacing(15)
 
-        self.btn_new_project = QPushButton("🚀 Iniciar Novo Projeto")
+        self.btn_new_project = QPushButton()  # Texto será definido em _setup_button_texts_with_icons
+        self.btn_new_project.setObjectName("NewProjectButton")
         self.btn_new_project.clicked.connect(self._handle_new_project)
-        self.btn_new_project.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.btn_new_project.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.btn_new_project.setFixedHeight(int(theme_constants.BUTTON_FIXED_HEIGHT_PRIMARY.replace("px", "")))
         actions_layout.addWidget(self.btn_new_project)
 
-        self.btn_import_project = QPushButton("📂 Importar Projeto Externo")
+        self.btn_import_project = QPushButton()  # Texto será definido em _setup_button_texts_with_icons
+        self.btn_import_project.setObjectName("ImportProjectButton")
         self.btn_import_project.clicked.connect(self._handle_import_project)
-        self.btn_import_project.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.btn_import_project.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.btn_import_project.setFixedHeight(int(theme_constants.BUTTON_FIXED_HEIGHT_PRIMARY.replace("px", "")))
         actions_layout.addWidget(self.btn_import_project)
 
         main_layout.addLayout(actions_layout)
         main_layout.addSpacing(10)
 
-        # --- Lista de Projetos Recentes ---
         recent_group_label = QLabel("Projetos Recentes:")
-        recent_font = recent_group_label.font()
-        recent_font.setPointSize(11)
-        recent_group_label.setFont(recent_font)
+        recent_group_label.setObjectName("RecentProjectsLabel")
         main_layout.addWidget(recent_group_label)
 
         self.recent_list_widget = QListWidget()
+        self.recent_list_widget.setObjectName("RecentProjectsList")
         self.recent_list_widget.itemDoubleClicked.connect(self._handle_open_selected_recent)
-        self.recent_list_widget.setFixedHeight(150)  # Altura fixa para a lista
-        main_layout.addWidget(self.recent_list_widget)
+        self.recent_list_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        main_layout.addWidget(self.recent_list_widget, 1)
 
-        self.btn_open_recent = QPushButton("Abrir Selecionado da Lista")
+        self.btn_open_recent = QPushButton()  # Texto será definido
+        self.btn_open_recent.setObjectName("OpenRecentButton")
         self.btn_open_recent.clicked.connect(self._handle_open_selected_recent)
-        self.btn_open_recent.setEnabled(False)  # Desabilitado até um item ser selecionado
+        self.btn_open_recent.setEnabled(False)
+        self.btn_open_recent.setFixedHeight(int(theme_constants.BUTTON_FIXED_HEIGHT_SECONDARY.replace("px", "")))
         self.recent_list_widget.currentItemChanged.connect(
-            lambda current: self.btn_open_recent.setEnabled(current is not None)
+            lambda current: self.btn_open_recent.setEnabled(
+                current is not None
+                and "Nenhum projeto" not in current.text()
+                and "Erro ao carregar" not in current.text()
+            )
         )
         main_layout.addWidget(self.btn_open_recent)
-        main_layout.addStretch(1)  # Empurra o botão de sair para baixo
+        # main_layout.addStretch(0) # Removido stretch para ver se o botão de sair fica melhor posicionado
 
-        # --- Botão de Sair ---
-        self.btn_exit = QPushButton("Sair da Aplicação")
+        self.btn_exit = QPushButton()  # Texto será definido
+        self.btn_exit.setObjectName("ExitButton")
         self.btn_exit.clicked.connect(self._handle_exit)
-        # Estilo para o botão de sair (pode ser feito com QSS)
-        # self.btn_exit.setStyleSheet("background-color: #d9534f; color: white;")
+        self.btn_exit.setFixedHeight(int(theme_constants.BUTTON_FIXED_HEIGHT_SECONDARY.replace("px", "")))
         main_layout.addWidget(self.btn_exit)
 
         self.setLayout(main_layout)
 
+    def _apply_styles(self):
+        qss_file_path = Path(__file__).parent.parent / "theme" / "welcome_dialog_style.qss"
+        style_sheet = load_qss(qss_file_path)
+        if style_sheet:
+            self.setStyleSheet(style_sheet)
+        else:
+            logger.warning("WelcomeDialogQt: Estilos QSS não aplicados (arquivo vazio ou não encontrado).")
+
+        palette = self.palette()
+        palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(theme_constants.COLOR_TEXT_PLACEHOLDER))
+        self.setPalette(palette)  # Aplicar paleta para placeholders
+        QApplication.instance().setPalette(palette)  # Tentar aplicar globalmente para subdialogos
+
+    def _setup_button_texts_with_icons(self):
+        """Define os textos dos botões, incluindo os caracteres dos ícones da fonte."""
+        try:
+            # O QSS é responsável por definir a font-family que inclui a fonte de ícones
+            # e a fonte de texto normal como fallback.
+            self.btn_new_project.setText(f"{material_symbols.ICON_ROCKET_LAUNCH}  Iniciar Novo Projeto")
+            self.btn_import_project.setText(f"{material_symbols.ICON_FOLDER_OPEN}  Importar Projeto Externo")
+            self.btn_open_recent.setText(f"{material_symbols.ICON_OPEN_IN_NEW}  Abrir Selecionado")
+            self.btn_exit.setText(f"{material_symbols.ICON_EXIT_TO_APP}  Sair")
+            logger.info("Textos dos botões com ícones da fonte definidos.")
+        except AttributeError as e_attr:
+            logger.error(
+                f"Erro de atributo ao definir texto dos botões com ícones: {e_attr}. "
+                f"Verifique se as constantes de ícones em 'material_symbols.py' estão corretas e se o arquivo foi importado.",
+                exc_info=True,
+            )
+        except Exception as e:
+            logger.error(f"Erro geral ao definir texto dos botões com ícones: {e}", exc_info=True)
+
     def _load_recent_sessions(self) -> None:
         self.recent_list_widget.clear()
         try:
-            recent_sessions: List[ChatSession] = self._session_service.list_recent_sessions(limit=10)
+            recent_sessions: List[ChatSession] = self._session_service.list_recent_sessions(limit=7)
             if recent_sessions:
                 for session_dto in recent_sessions:
-                    item_text = f"{session_dto.name} (ID: {session_dto.id})"
-                    if session_dto.project_root_path:
-                        item_text += f" - Dir: ...{session_dto.project_root_path.name}"
+                    item_text_name = session_dto.name
+                    path_display = "Sem diretório de projeto associado"
+                    tooltip_text = f"ID da Sessão: {session_dto.id}"
 
-                    list_item = QListWidgetItem(item_text)
-                    list_item.setData(Qt.ItemDataRole.UserRole, session_dto.id)  # Armazenar ID no item
+                    if session_dto.project_root_path:
+                        path_str = str(session_dto.project_root_path.resolve())
+                        parts = path_str.replace("\\", "/").split("/")
+                        path_display = f".../{'/'.join(parts[-2:])}" if len(parts) > 2 else path_str
+                        tooltip_text += f"\nDiretório: {path_str}"
+                    else:
+                        tooltip_text += f"\n{path_display}"
+
+                    list_item = QListWidgetItem()
+                    list_item.setText(f"{item_text_name}  ▪  {path_display}")
+                    list_item.setToolTip(tooltip_text)
+                    list_item.setData(Qt.ItemDataRole.UserRole, session_dto.id)
                     self.recent_list_widget.addItem(list_item)
             else:
-                self.recent_list_widget.addItem(QListWidgetItem("Nenhum projeto recente encontrado."))
-                self.recent_list_widget.setEnabled(False)
+                no_items_item = QListWidgetItem("Nenhum projeto recente encontrado.")
+                no_items_item.setForeground(QColor(theme_constants.COLOR_TEXT_PLACEHOLDER))
+                no_items_item.setFlags(no_items_item.flags() & ~Qt.ItemFlag.ItemIsSelectable)  # type: ignore
+                self.recent_list_widget.addItem(no_items_item)
+                self.btn_open_recent.setEnabled(False)
         except Exception as e:
             logger.error(f"Erro ao carregar projetos recentes: {e}", exc_info=True)
-            self.recent_list_widget.addItem(QListWidgetItem("Erro ao carregar projetos recentes."))
-            self.recent_list_widget.setEnabled(False)
+            error_item = QListWidgetItem("Erro ao carregar projetos recentes.")
+            error_item.setForeground(QColor(theme_constants.COLOR_DANGER))
+            error_item.setFlags(error_item.flags() & ~Qt.ItemFlag.ItemIsSelectable)  # type: ignore
+            self.recent_list_widget.addItem(error_item)
+            self.btn_open_recent.setEnabled(False)
+
+    def _create_sub_dialog(self, title: str) -> QDialog:
+        dialog = QDialog(self)
+        dialog.setWindowTitle(title)
+        dialog.setModal(True)
+        # Tentar aplicar o estilo do pai, ou um estilo específico para subdialogos
+        # dialog.setStyleSheet(self.styleSheet()) # Herda o QSS do pai
+        return dialog
 
     def _handle_new_project(self):
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Novo Projeto")
+        dialog = self._create_sub_dialog("Novo Projeto")
         layout = QVBoxLayout(dialog)
+        layout.setSpacing(10)
+        layout.setContentsMargins(15, 15, 15, 15)
 
-        layout.addWidget(QLabel("Nome do Novo Projeto:"))
-        name_edit = QLineEdit(f"Nova Sessão {datetime.now().strftime('%Y%m%d-%H%M%S')}")  # type: ignore # datetime não importado
+        name_label = QLabel("Nome do Novo Projeto:")
+        layout.addWidget(name_label)
+        name_edit = QLineEdit(f"Sessão Dev-{datetime.now().strftime('%Y%m%d-%H%M')}")
+        name_edit.setClearButtonEnabled(True)
         layout.addWidget(name_edit)
 
+        path_label = QLabel("Diretório Raiz do Projeto (Opcional):")
+        layout.addWidget(path_label)
         path_layout = QHBoxLayout()
+        path_layout.setSpacing(5)
         path_edit = QLineEdit()
-        path_edit.setPlaceholderText("(Opcional) Diretório Raiz do Projeto")
-        path_layout.addWidget(path_edit)
+        path_edit.setPlaceholderText("Selecione ou deixe em branco")
+        path_edit.setClearButtonEnabled(True)
+        path_layout.addWidget(path_edit, 1)
         btn_browse = QPushButton("Procurar...")
+        path_layout.addWidget(btn_browse)
+        layout.addLayout(path_layout)
 
         def browse_path():
-            dir_path = QFileDialog.getExistingDirectory(dialog, "Selecione o Diretório Raiz do Projeto")
+            dir_path = QFileDialog.getExistingDirectory(dialog, "Selecione o Diretório Raiz")
             if dir_path:
                 path_edit.setText(dir_path)
 
         btn_browse.clicked.connect(browse_path)
-        path_layout.addWidget(btn_browse)
-        layout.addLayout(path_layout)
 
         button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         button_box.accepted.connect(dialog.accept)
@@ -168,28 +250,33 @@ class WelcomeDialogQt(QDialog):
 
         if dialog.exec() == QDialog.DialogCode.Accepted:
             project_name = name_edit.text().strip()
-            project_path = path_edit.text().strip()
+            project_path_str = path_edit.text().strip()
             if not project_name:
                 QMessageBox.warning(self, "Nome Inválido", "O nome do projeto não pode ser vazio.")
                 return
-
             self.user_choice_action = "new_session"
-            self.choice_details = {"name": project_name, "path": project_path if project_path else None}
-            self.accept()  # Fecha o WelcomeDialog
+            self.choice_details = {"name": project_name, "path": project_path_str if project_path_str else None}
+            self.accept()
 
     def _handle_import_project(self):
-        project_path = QFileDialog.getExistingDirectory(self, "Selecione a Pasta Raiz do Projeto Externo")
-        if not project_path:
+        project_path_str = QFileDialog.getExistingDirectory(self, "Selecione a Pasta Raiz do Projeto Externo")
+        if not project_path_str:
             return
 
-        default_name = os.path.basename(project_path)
-
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Importar Projeto")
+        default_name = Path(project_path_str).name  # Usar Path para pegar basename
+        dialog = self._create_sub_dialog("Importar Projeto Existente")
         layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel(f"Importando de: {project_path}"))
-        layout.addWidget(QLabel("Nome para esta sessão no assistente:"))
+        layout.setSpacing(10)
+        layout.setContentsMargins(15, 15, 15, 15)
+
+        path_info_label = QLabel(f"Importando de: <tt>{project_path_str}</tt>")
+        path_info_label.setWordWrap(True)
+        layout.addWidget(path_info_label)
+
+        name_label = QLabel("Nome para esta sessão no assistente:")
+        layout.addWidget(name_label)
         name_edit = QLineEdit(default_name)
+        name_edit.setClearButtonEnabled(True)
         layout.addWidget(name_edit)
 
         button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -202,34 +289,28 @@ class WelcomeDialogQt(QDialog):
             if not session_name:
                 QMessageBox.warning(self, "Nome Inválido", "O nome da sessão não pode ser vazio.")
                 return
-
-            self.user_choice_action = "new_session"  # Tratar como nova sessão com caminho
-            self.choice_details = {"name": session_name, "path": project_path}
-            self.accept()  # Fecha o WelcomeDialog
+            self.user_choice_action = "new_session"
+            self.choice_details = {"name": session_name, "path": project_path_str}
+            self.accept()
 
     def _handle_open_selected_recent(self):
         current_item = self.recent_list_widget.currentItem()
-        if current_item:
+        if current_item and current_item.data(Qt.ItemDataRole.UserRole) is not None:
             session_id = current_item.data(Qt.ItemDataRole.UserRole)
-            if session_id is not None:
-                self.user_choice_action = "open_session"
-                self.choice_details = {"session_id": int(session_id)}
-                self.accept()  # Fecha o WelcomeDialog
-            else:
-                QMessageBox.warning(self, "Erro", "Não foi possível obter o ID da sessão selecionada.")
-        else:
+            self.user_choice_action = "open_session"
+            self.choice_details = {"session_id": int(session_id)}
+            self.accept()
+        elif current_item:  # Item não selecionável (placeholder)
+            pass  # Não faz nada se for "Nenhum projeto..."
+        else:  # Nenhum item selecionado de forma alguma
             QMessageBox.information(self, "Nenhuma Seleção", "Por favor, selecione um projeto da lista para abrir.")
 
     def _handle_exit(self):
         self.user_choice_action = "exit"
-        self.reject()  # Fecha o WelcomeDialog
+        self.reject()
 
     def get_user_choice(self) -> Tuple[Optional[str], Dict[str, Any]]:
-        """Mostra o diálogo e retorna a escolha do usuário e detalhes."""
-        result_code = self.exec()  # Mostra o diálogo modal e espera
-
+        result_code = self.exec()
         if result_code == QDialog.DialogCode.Accepted and self.user_choice_action:
             return self.user_choice_action, self.choice_details
-
-        # Se fechado de outra forma (ex: botão X da janela) ou rejeitado sem uma ação clara
         return "exit", {}
