@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
 
 from dev_assistant_pro.app_logic import signals as app_signals  # Para o botão de salvar
 from dev_assistant_pro.app_logic.app_state import AppState
+from dev_assistant_pro.ui.theme import material_symbols  # Adicionar import
 
 from .panels.chat_panel_qt import ChatPanelQt
 from .panels.console_panel_qt import ConsolePanelQt
@@ -78,7 +79,7 @@ class UIManagerQt(QWidget):
         right_panel_layout.addWidget(self.actions_config_tabs, 1)  # O 1 faz as abas expandirem
 
         # Botão Salvar Estado e Configs
-        self.save_all_button = QPushButton("💾 Salvar Estado e Configs")
+        self.save_all_button = QPushButton(f"{material_symbols.ICON_SAVE}  Salvar Estado e Configs")  # Nova linha
         self.save_all_button.setObjectName("SaveAllButton")
         # Conectar o clique a um sinal Blinker que o MainController tratará
         self.save_all_button.clicked.connect(self._emit_save_all_requested_signal)

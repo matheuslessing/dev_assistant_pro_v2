@@ -1,0 +1,161 @@
+/* dev_assistant_pro/ui/theme/main_window_style.qss */
+
+QMainWindow {
+    background-color: #2F3136; /* COLOR_BACKGROUND_DIALOG */
+    /* Definir uma font-family base APENAS COM FONTES DE TEXTO */
+    font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif;
+    color: #DCDDDE; /* Default text color */
+}
+
+/* Estilo base para painéis QWidget, herdarão a fonte de texto da QMainWindow */
+QWidget {
+    background-color: #2F3136; /* Pode ser sobrescrito por painéis específicos se precisarem de cor diferente */
+    color: #DCDDDE;
+    border: none;
+}
+
+/* --- QSplitter --- */
+QSplitter::handle {
+    background-color: #26282c;
+}
+QSplitter::handle:horizontal { width: 3px; }
+QSplitter::handle:vertical { height: 3px; }
+QSplitter::handle:pressed { background-color: #5865F2; }
+
+/* --- QTabWidget (Painel Direito) --- */
+/* Abas devem usar fonte de texto normal */
+QTabWidget QTabBar::tab {
+    background-color: #202225;
+    color: #B9BBBE;
+    font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif; /* Fonte de texto */
+    font-size: 10pt;
+    font-weight: bold;
+    padding: 8px 15px;
+    margin-right: 1px;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+    border: 1px solid #202225;
+    border-bottom: none;
+}
+QTabWidget QTabBar::tab:selected {
+    background-color: #2F3136;
+    color: #FFFFFF;
+    border-bottom: 1px solid #2F3136;
+}
+QTabWidget QTabBar::tab:hover:!selected {
+    background-color: #36393F;
+    color: #DCDDDE;
+}
+QTabWidget::pane {
+    border: 1px solid #202225;
+    border-top: none;
+    background-color: #2F3136; /* Fundo do conteúdo da aba deve corresponder ao painel */
+    border-bottom-left-radius: 5px;
+    border-bottom-right-radius: 5px;
+}
+
+/* --- Botão Salvar Estado e Configs --- */
+QPushButton#SaveAllButton {
+    /* ESTE BOTÃO PRECISA DA FONTE DE ÍCONES */
+    font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif;
+    background-color: #40444B;
+    color: #DCDDDE;
+    font-size: 10pt;
+    font-weight: bold;
+    padding: 8px 12px;
+    border-radius: 5px;
+    border: 1px solid #36393F;
+    margin-top: 5px;
+}
+QPushButton#SaveAllButton:hover { background-color: #4F545C; }
+QPushButton#SaveAllButton:pressed { background-color: #5E656E; }
+
+/* --- FileExplorerPanelQt Elements --- */
+
+/* Botão "Abrir Pasta" no File Explorer */
+QPushButton#OpenFileButton {
+    /* ESTE BOTÃO PRECISA DA FONTE DE ÍCONES */
+    font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif;
+    background-color: #40444B;
+    color: #DCDDDE;
+    font-size: 10pt;
+    padding: 6px 10px;
+    border-radius: 5px;
+    border: 1px solid #36393F;
+    min-height: 28px;
+}
+QPushButton#OpenFileButton:hover { background-color: #4F545C; }
+QPushButton#OpenFileButton:pressed { background-color: #5E656E; }
+
+/* QLineEdit para path display no File Explorer */
+QLineEdit#PathDisplayEdit {
+    /* APENAS FONTES DE TEXTO */
+    font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif;
+    background-color: #202225;
+    border: 1px solid #36393F;
+    border-radius: 4px;
+    padding: 6px;
+    color: #DCDDDE;
+    font-size: 9pt;
+}
+QLineEdit#PathDisplayEdit:read-only { background-color: #232528; }
+/* QLineEdit#PathDisplayEdit:focus { border: 1px solid #5865F2; } -- Foco não aplicável a read-only */
+
+/* QTreeView para File Explorer */
+QTreeView#FileExplorerTreeView {
+    /* APENAS FONTES DE TEXTO para os itens da árvore */
+    font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif;
+    background-color: #202225;
+    color: #DCDDDE;
+    border: 1px solid #36393F;
+    border-radius: 4px;
+    font-size: 9pt;
+}
+QTreeView#FileExplorerTreeView::item {
+    padding: 4px 2px;
+    border-radius: 3px;
+}
+QTreeView#FileExplorerTreeView::item:selected {
+    background-color: #5865F2;
+    color: #FFFFFF;
+}
+QTreeView#FileExplorerTreeView::item:selected:!active {
+    background-color: #40444B;
+    color: #DCDDDE;
+}
+QTreeView#FileExplorerTreeView::item:hover:!selected {
+    background-color: #36393F;
+}
+
+/* QHeaderView para File Explorer Tree */
+QHeaderView#FileExplorerTreeHeader::section {
+    /* APENAS FONTES DE TEXTO */
+    font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif;
+    background-color: #36393F;
+    color: #B9BBBE;
+    font-size: 9pt;
+    font-weight: bold;
+    padding: 5px 6px;
+    border: none;
+    border-bottom: 1px solid #202225;
+}
+
+/* --- Estilos Gerais para Componentes de Texto Puro --- */
+QLabel { /* Herda de QMainWindow, mas podemos ser explícitos se necessário */
+    /* font-family: "Segoe UI", Frutiger, "Dejavu Sans", "Helvetica Neue", Arial, sans-serif; */
+    color: #DCDDDE;
+    background-color: transparent;
+}
+
+/* Foco e Barras de Rolagem (como antes, não devem precisar de font-family de ícone) */
+QWidget:focus, QPushButton:focus, QLineEdit:focus, QTextEdit:focus, QTreeView:focus, QListWidget:focus, QTabWidget:focus, QTabBar:focus {
+    outline: none;
+}
+QScrollBar:vertical { border: none; background: #202225; width: 10px; margin: 0px; }
+QScrollBar::handle:vertical { background: #40444B; min-height: 25px; border-radius: 5px; }
+QScrollBar::handle:vertical:hover { background: #4F545C; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+QScrollBar:horizontal { border: none; background: #202225; height: 10px; margin: 0px; }
+QScrollBar::handle:horizontal { background: #40444B; min-width: 25px; border-radius: 5px; }
+QScrollBar::handle:horizontal:hover { background: #4F545C; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }
