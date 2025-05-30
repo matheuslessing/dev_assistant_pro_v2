@@ -1,7 +1,9 @@
 # dev_assistant_pro/__main__.py
 import logging
 import sys
+from pathlib import Path
 
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
 # from PySide6.QtWidgets import QApplication
@@ -33,6 +35,16 @@ def run_application():
     qt_app = QApplication(sys.argv)
     qt_app.setOrganizationName("SuaOrganizacao")
     qt_app.setApplicationName("DevAssistantPro")
+
+    try:
+        icon_path = Path(__file__).parent / "resources" / "icons" / "robo.png"
+        if icon_path.exists():
+            qt_app.setWindowIcon(QIcon(str(icon_path)))
+            logger.info(f"Ícone da aplicação definido a partir de: {icon_path}")
+        else:
+            logger.warning(f"Arquivo de ícone não encontrado em: {icon_path}. Nenhum ícone de aplicação definido.")
+    except Exception as e_icon:
+        logger.error(f"Erro ao tentar definir o ícone da aplicação: {e_icon}", exc_info=True)
 
     try:
         app_state_instance = di_container.app_state_singleton()

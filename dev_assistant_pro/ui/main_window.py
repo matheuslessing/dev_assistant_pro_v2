@@ -1,11 +1,13 @@
 # dev_assistant_pro/ui/main_window.py
 import logging
+from pathlib import Path
 from typing import Any, Optional  # Adicionado Any
 
 from PyQt6.QtCore import QTimer
 from PyQt6.QtCore import pyqtSignal as QtSignal
 from PyQt6.QtCore import pyqtSlot as QtSlot
-from PyQt6.QtWidgets import QMainWindow, QStatusBar, QWidget  # Adicionado QLabel
+from PyQt6.QtGui import QIcon  # Adicionar import
+from PyQt6.QtWidgets import QMainWindow, QStatusBar, QWidget
 
 from dev_assistant_pro.app_logic.app_state import AppState
 from dev_assistant_pro.core.domain.models import ApplicationConfig, ChatSession, ConsoleMessage, DevelopmentPlan
@@ -26,6 +28,21 @@ class MainWindow(QMainWindow):
     signal_update_llm_config_display = QtSignal(object)  # ApplicationConfig DTO
     signal_update_window_title = QtSignal()
 
+    def set_window_icon_custom(self):  # NOVO MÉTODO
+        """Define o ícone da janela principal."""
+        try:
+            # Ajuste este caminho conforme a localização real do seu ícone
+            # e a localização do arquivo main_window.py.
+            # Se main_window.py está em dev_assistant_pro/ui/ e o ícone em dev_assistant_pro/resources/icons/
+            icon_path = Path(__file__).parent.parent / "resources" / "icons" / "robo.png"
+            if icon_path.exists():
+                self.setWindowIcon(QIcon(str(icon_path)))
+                logger.info(f"Ícone da MainWindow definido a partir de: {icon_path}")
+            else:
+                logger.warning(f"Arquivo de ícone não encontrado para MainWindow em: {icon_path}")
+        except Exception as e_icon:
+            logger.error(f"Erro ao tentar definir o ícone da MainWindow: {e_icon}", exc_info=True)
+
     def __init__(self, app_state: AppState, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self._app_state = app_state
@@ -34,6 +51,7 @@ class MainWindow(QMainWindow):
         self._connect_internal_qt_signals()
         self._init_ui()
         self.update_title()
+        self.set_window_icon_custom()
         logger.debug("MainWindow inicializada.")
 
     def _init_ui(self):
